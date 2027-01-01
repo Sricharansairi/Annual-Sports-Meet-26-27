@@ -1,0 +1,901 @@
+import { isSupabaseConfigured, supabase } from './supabase';
+import { INITIAL_SEED_DATA } from './seedData';
+import type {
+  AdminNote,
+  AppDataState,
+  FormQuestion,
+  KnowledgeCategory,
+  KnowledgeItem,
+  Match,
+  NewsCategory,
+  NewsItem,
+  Player,
+  SiteSettings,
+  Sport,
+  Team,
+  TeamStatus,
+} from '../types';
+
+const STORAGE_KEY = 'asm_2026_27_state_v3';
+
+let forceLocalTesting = false;
+export function setTestingLocalMode(active: boolean): void {
+  forceLocalTesting = active;
+}
+function useRemoteSupabase(): boolean {
+  return isSupabaseConfigured && Boolean(supabase) && !forceLocalTesting;
+}
+
+export function makeId(prefix = 'id'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function loadLocalState(): AppDataState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_SEED_DATA));
+      return structuredClone(INITIAL_SEED_DATA);
+    }
+    const parsed = JSON.parse(raw) as AppDataState;
+    if (!Array.isArray(parsed.adminNotes)) parsed.adminNotes = [];
+    if (!Array.isArray(parsed.news)) parsed.news = [];
+    if (!Array.isArray(parsed.knowledgeBase)) parsed.knowledgeBase = [];
+    // Ensure seeded Sports Review knowledge items are merged in without overwriting user edits
+    const existingKbIds = new Set(parsed.knowledgeBase.map((k) => k.id));
+    for (const seedKb of INITIAL_SEED_DATA.knowledgeBase) {
+      if (!existingKbIds.has(seedKb.id)) {
+        parsed.knowledgeBase.push(seedKb);
+      }
+    }
+
+    // One-time seed: ensure all 7 sample Cricket teams (plain dept names) exist
+    const CRICKET_DEMO_FLAG = 'asm_2026_27_cricket_demo_7_reinject_v1';
+    if (!localStorage.getItem(CRICKET_DEMO_FLAG)) {
+      // Remove earlier demo rows that used suffix names (e.g. "CSE Strikers")
+      parsed.teams = parsed.teams.filter((t) => !t.id.startsWith('team-cricket-demo-'));
+      parsed.players = parsed.players.filter((p) => !p.id.startsWith('pl-cricket-demo-'));
+
+      let cricket = parsed.sports.find((s) => s.name.trim().toLowerCase() === 'cricket');
+      if (!cricket) {
+        cricket = {
+          id: 'sport-cricket-demo',
+          name: 'Cricket',
+          gender_category: 'men',
+          min_players: 11,
+          max_players: 11,
+          max_substitutes: 4,
+          max_teams: 16,
+          format: 'knockout',
+          points_win: 2,
+          points_draw: 1,
+          points_loss: 0,
+          score_label: 'Runs',
+          registration_open: true,
+          is_published: false,
+          venue: 'Main Ground',
+          rules: 'Standard inter-department T10 cricket rules.',
+          created_at: new Date().toISOString(),
+        };
+        parsed.sports.push(cricket);
+      }
+
+      const existingNames = new Set(
+        parsed.teams
+          .filter((t) => t.sport_id === cricket!.id)
+          .map((t) => t.team_name.trim().toLowerCase())
+      );
+      const sampleTeams = [
+        { name: 'CSE', dept: 'CSE', year: '3rd', captain: 'Bharath Kumar', roll: '23X31A05P0', phone: '9876543201' },
+        { name: 'ECE', dept: 'ECE', year: '3rd', captain: 'Karthik Reddy', roll: '23X31A0412', phone: '9876543202' },
+        { name: 'AIML', dept: 'AIML', year: '3rd', captain: 'Ravi Teja', roll: '23X31A6692', phone: '9876543203' },
+        { name: 'DS', dept: 'DS', year: '2nd', captain: 'B. Aravind', roll: '24X31A7203', phone: '9876543204' },
+        { name: 'MECH', dept: 'MECH', year: '4th', captain: 'Sandeep G', roll: '22X31A0318', phone: '9876543205' },
+        { name: 'IT', dept: 'IT', year: '2nd', captain: 'Siddharth M', roll: '24X31A1209', phone: '9876543206' },
+        { name: 'EEE', dept: 'EEE', year: '3rd', captain: 'Vikram K', roll: '23X31A0208', phone: '9876543207' },
+      ];
+      sampleTeams.forEach((st, i) => {
+        if (existingNames.has(st.name.toLowerCase())) return;
+        const teamId = `team-cricket-demo-${i + 1}`;
+        parsed.teams.push({
+          id: teamId,
+          sport_id: cricket!.id,
+          team_name: st.name,
+          department: st.dept,
+          year: st.year,
+          captain_name: st.captain,
+          captain_email: `${st.dept.toLowerCase()}.cricket@college.edu`,
+          captain_phone: st.phone,
+          status: 'approved',
+          bonus_marks: 0,
+          notes: 'Sample team for matchmaking test',
+          created_at: new Date().toISOString(),
+        });
+        parsed.players.push({
+          id: `pl-cricket-demo-${i + 1}`,
+          team_id: teamId,
+          sport_id: cricket!.id,
+          name: st.captain,
+          roll_no: st.roll,
+          department: st.dept,
+          year: st.year,
+          phone: st.phone,
+          is_captain: true,
+          is_substitute: false,
+        });
+      });
+      localStorage.setItem(CRICKET_DEMO_FLAG, 'true');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    parsed.sports = (parsed.sports || []).map((s) => ({
+      ...s,
+      is_published: typeof s.is_published === 'boolean' ? s.is_published : false,
+    }));
+    return parsed;
+  } catch {
+    return structuredClone(INITIAL_SEED_DATA);
+  }
+}
+
+export function saveLocalState(state: AppDataState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('Could not save state to localStorage (storage quota may be full).', err);
+    throw new Error(
+      'Browser storage is full (5 MB limit). Remove or compress large gallery/news images, or connect Supabase Storage.'
+    );
+  }
+}
+
+export async function fetchAllData(): Promise<AppDataState> {
+  if (useRemoteSupabase() && supabase) {
+    const [sportsRes, teamsRes, playersRes, matchesRes, notesRes, newsRes, kbRes, settingsRes] =
+      await Promise.all([
+        supabase.from('sports').select('*').order('name'),
+        supabase.from('teams').select('*').order('created_at', { ascending: false }),
+        supabase.from('players').select('*').order('name'),
+        supabase.from('matches').select('*').order('round_number').order('match_number'),
+        supabase
+          .from('admin_notes')
+          .select('*')
+          .order('is_pinned', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase.from('news').select('*').order('created_at', { ascending: false }),
+        supabase.from('knowledge_base').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('site_settings')
+          .select('id,event_title,subtitle,announcement,registration_enabled,gallery_photos,custom_years,custom_pools,form_presets')
+          .eq('id', 'main')
+          .maybeSingle(),
+      ]);
+
+    if (sportsRes.error) throw sportsRes.error;
+    if (teamsRes.error) throw teamsRes.error;
+    if (playersRes.error) throw playersRes.error;
+    if (matchesRes.error) throw matchesRes.error;
+
+    const localFallback = loadLocalState();
+    const remoteSettings = settingsRes.data as SiteSettings | null;
+    const mergedSettings: SiteSettings = {
+      ...(remoteSettings || INITIAL_SEED_DATA.settings),
+      gallery_photos:
+        remoteSettings?.gallery_photos && remoteSettings.gallery_photos.length > 0
+          ? remoteSettings.gallery_photos
+          : localFallback.settings.gallery_photos || [],
+      custom_years:
+        remoteSettings?.custom_years && remoteSettings.custom_years.length > 0
+          ? remoteSettings.custom_years
+          : localFallback.settings.custom_years,
+      custom_pools:
+        remoteSettings?.custom_pools && remoteSettings.custom_pools.length > 0
+          ? remoteSettings.custom_pools
+          : localFallback.settings.custom_pools,
+      form_presets:
+        remoteSettings?.form_presets && remoteSettings.form_presets.length > 0
+          ? remoteSettings.form_presets
+          : localFallback.settings.form_presets,
+    };
+
+    const remoteNews = (newsRes.error ? [] : newsRes.data || []) as NewsItem[];
+    return {
+      sports: (sportsRes.data || []) as Sport[],
+      teams: (teamsRes.data || []) as Team[],
+      players: (playersRes.data || []) as Player[],
+      matches: (matchesRes.data || []) as Match[],
+      adminNotes: (notesRes.error ? [] : notesRes.data || []) as AdminNote[],
+      news: remoteNews.length > 0 ? remoteNews : localFallback.news || [],
+      knowledgeBase: (kbRes.error ? [] : kbRes.data || []) as KnowledgeItem[],
+      settings: mergedSettings,
+    };
+  }
+
+  return loadLocalState();
+}
+
+export async function upsertSport(sport: Omit<Sport, 'id'> & { id?: string }): Promise<Sport> {
+  if (useRemoteSupabase() && supabase) {
+    const { created_at: _c, id, ...rest } = sport as Sport;
+    const { data, error } = id
+      ? await supabase.from('sports').update(rest).eq('id', id).select().single()
+      : await supabase.from('sports').insert(rest).select().single();
+    if (error) throw error;
+    return data as Sport;
+  }
+
+  const state = loadLocalState();
+  const saved: Sport = {
+    ...sport,
+    id: sport.id || makeId('sport'),
+    created_at: sport.created_at || new Date().toISOString(),
+  };
+  const idx = state.sports.findIndex((s) => s.id === saved.id);
+  if (idx >= 0) state.sports[idx] = saved;
+  else state.sports.push(saved);
+  saveLocalState(state);
+  return saved;
+}
+
+export async function deleteSport(sportId: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('sports').delete().eq('id', sportId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.sports = state.sports.filter((s) => s.id !== sportId);
+  state.teams = state.teams.filter((t) => t.sport_id !== sportId);
+  state.players = state.players.filter((p) => p.sport_id !== sportId);
+  state.matches = state.matches.filter((m) => m.sport_id !== sportId);
+  saveLocalState(state);
+}
+
+export async function updateTeam(teamId: string, patch: Partial<Team>): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('teams').update(patch).eq('id', teamId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.teams = state.teams.map((t) => (t.id === teamId ? { ...t, ...patch } : t));
+  saveLocalState(state);
+}
+
+export async function deleteTeam(teamId: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('teams').delete().eq('id', teamId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.teams = state.teams.filter((t) => t.id !== teamId);
+  state.players = state.players.filter((p) => p.team_id !== teamId);
+  state.matches = state.matches.map((m) => ({
+    ...m,
+    team_a_id: m.team_a_id === teamId ? null : m.team_a_id,
+    team_b_id: m.team_b_id === teamId ? null : m.team_b_id,
+    winner_id: m.winner_id === teamId ? null : m.winner_id,
+  }));
+  saveLocalState(state);
+}
+
+export async function replaceMatchesForSport(sportId: string, newMatches: Match[]): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error: delErr } = await supabase.from('matches').delete().eq('sport_id', sportId);
+    if (delErr) throw delErr;
+    if (newMatches.length > 0) {
+      const { error: insErr } = await supabase.from('matches').insert(newMatches);
+      if (insErr) throw insErr;
+    }
+    return;
+  }
+
+  const state = loadLocalState();
+  state.matches = [...state.matches.filter((m) => m.sport_id !== sportId), ...newMatches];
+  saveLocalState(state);
+}
+
+export async function updateMatch(matchId: string, patch: Partial<Match>): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('matches').update(patch).eq('id', matchId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.matches = state.matches.map((m) => (m.id === matchId ? { ...m, ...patch } : m));
+  saveLocalState(state);
+}
+
+export async function updateSiteSettings(patch: Partial<SiteSettings>): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('site_settings').upsert({ id: 'main', ...patch });
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.settings = { ...state.settings, ...patch };
+  saveLocalState(state);
+}
+
+export async function bulkImportTeamsAndPlayers(params: {
+  teams: Array<{
+    sport_id: string;
+    team_name: string;
+    department: string;
+    year: string;
+    captain_name: string;
+    captain_email: string;
+    captain_phone: string;
+    status: TeamStatus;
+  }>;
+  players: Array<{
+    sport_id: string;
+    team_name: string;
+    name: string;
+    roll_no: string;
+    department: string;
+    year: string;
+    phone: string;
+    is_captain: boolean;
+    is_substitute: boolean;
+  }>;
+}): Promise<{ insertedTeams: number; insertedPlayers: number }> {
+  let insertedTeams = 0;
+  let insertedPlayers = 0;
+
+  if (useRemoteSupabase() && supabase) {
+    for (const t of params.teams) {
+      const { data: existing } = await supabase
+        .from('teams')
+        .select('id')
+        .eq('sport_id', t.sport_id)
+        .ilike('team_name', t.team_name)
+        .maybeSingle();
+
+      if (!existing) {
+        const { error } = await supabase.from('teams').insert(t);
+        if (!error) insertedTeams++;
+      }
+    }
+
+    const { data: allTeams } = await supabase.from('teams').select('id, sport_id, team_name');
+    const teamLookup = new Map<string, string>();
+    (allTeams || []).forEach((t: any) => {
+      teamLookup.set(`${t.sport_id}::${t.team_name.toLowerCase()}`, t.id);
+    });
+
+    for (const p of params.players) {
+      const teamId = teamLookup.get(`${p.sport_id}::${p.team_name.toLowerCase()}`);
+      if (!teamId) continue;
+      const { error } = await supabase.from('players').insert({
+        team_id: teamId,
+        sport_id: p.sport_id,
+        name: p.name,
+        roll_no: p.roll_no.toUpperCase(),
+        department: p.department,
+        year: p.year,
+        phone: p.phone,
+        is_captain: p.is_captain,
+        is_substitute: p.is_substitute,
+      });
+      if (!error) insertedPlayers++;
+    }
+    return { insertedTeams, insertedPlayers };
+  }
+
+  const state = loadLocalState();
+  const teamLookup = new Map<string, string>();
+  state.teams.forEach((t) => teamLookup.set(`${t.sport_id}::${t.team_name.toLowerCase()}`, t.id));
+
+  for (const t of params.teams) {
+    const key = `${t.sport_id}::${t.team_name.toLowerCase()}`;
+    if (!teamLookup.has(key)) {
+      const id = makeId('team');
+      state.teams.unshift({
+        ...t,
+        id,
+        bonus_marks: 0,
+        notes: 'Imported via Excel',
+        created_at: new Date().toISOString(),
+      });
+      teamLookup.set(key, id);
+      insertedTeams++;
+    }
+  }
+
+  for (const p of params.players) {
+    const teamId = teamLookup.get(`${p.sport_id}::${p.team_name.toLowerCase()}`);
+    if (!teamId) continue;
+    const roll = p.roll_no.trim().toUpperCase();
+    const dup = state.players.some(
+      (ep) => ep.sport_id === p.sport_id && ep.roll_no.toUpperCase() === roll
+    );
+    if (!dup) {
+      state.players.push({
+        id: makeId('pl'),
+        team_id: teamId,
+        sport_id: p.sport_id,
+        name: p.name,
+        roll_no: roll,
+        department: p.department,
+        year: p.year,
+        phone: p.phone,
+        is_captain: p.is_captain,
+        is_substitute: p.is_substitute,
+      });
+      insertedPlayers++;
+    }
+  }
+
+  saveLocalState(state);
+  return { insertedTeams, insertedPlayers };
+}
+
+export function resetPreviewData(): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_SEED_DATA));
+}
+
+export async function addAdminNote(params: {
+  content: string;
+  author_name: string;
+  author_email: string;
+}): Promise<AdminNote> {
+  if (useRemoteSupabase() && supabase) {
+    const { data, error } = await supabase
+      .from('admin_notes')
+      .insert({
+        content: params.content.trim(),
+        author_name: params.author_name.trim() || params.author_email,
+        author_email: params.author_email.trim().toLowerCase(),
+        is_pinned: false,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return data as AdminNote;
+  }
+
+  const state = loadLocalState();
+  const note: AdminNote = {
+    id: makeId('note'),
+    content: params.content.trim(),
+    author_name: params.author_name.trim() || params.author_email,
+    author_email: params.author_email.trim().toLowerCase(),
+    is_pinned: false,
+    created_at: new Date().toISOString(),
+  };
+  state.adminNotes = [note, ...(state.adminNotes || [])];
+  saveLocalState(state);
+  return note;
+}
+
+export async function togglePinAdminNote(noteId: string, isPinned: boolean): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase
+      .from('admin_notes')
+      .update({ is_pinned: !isPinned })
+      .eq('id', noteId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.adminNotes = (state.adminNotes || []).map((n) =>
+    n.id === noteId ? { ...n, is_pinned: !isPinned } : n
+  );
+  saveLocalState(state);
+}
+
+export async function deleteAdminNote(noteId: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('admin_notes').delete().eq('id', noteId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.adminNotes = (state.adminNotes || []).filter((n) => n.id !== noteId);
+  saveLocalState(state);
+}
+
+export async function claimAdminAccess(code: string, displayName: string): Promise<boolean> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.rpc('claim_admin_access', {
+      p_code: code.trim(),
+      p_name: displayName.trim(),
+    });
+    if (error) throw error;
+    return Boolean(data);
+  }
+  return true;
+}
+
+export async function addNewsItem(params: {
+  title: string;
+  body: string;
+  category: NewsCategory;
+  image_url?: string;
+  meta?: NewsItem['meta'];
+  is_published: boolean;
+  author_name: string;
+  author_email: string;
+}): Promise<NewsItem> {
+  if (useRemoteSupabase() && supabase) {
+    const { data, error } = await supabase
+      .from('news')
+      .insert({
+        title: params.title.trim(),
+        body: params.body.trim(),
+        category: params.category,
+        image_url: params.image_url || null,
+        meta: params.meta || {},
+        is_published: params.is_published,
+        author_name: params.author_name.trim() || params.author_email,
+        author_email: params.author_email.trim().toLowerCase(),
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return data as NewsItem;
+  }
+
+  const state = loadLocalState();
+  const item: NewsItem = {
+    id: makeId('news'),
+    title: params.title.trim(),
+    body: params.body.trim(),
+    category: params.category,
+    image_url: params.image_url,
+    meta: params.meta,
+    is_published: params.is_published,
+    author_name: params.author_name.trim() || params.author_email,
+    author_email: params.author_email.trim().toLowerCase(),
+    created_at: new Date().toISOString(),
+  };
+  state.news = [item, ...(state.news || [])];
+  saveLocalState(state);
+  return item;
+}
+
+export async function updateNewsItem(newsId: string, patch: Partial<NewsItem>): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('news').update(patch).eq('id', newsId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.news = (state.news || []).map((n) => (n.id === newsId ? { ...n, ...patch } : n));
+  saveLocalState(state);
+}
+
+export async function deleteNewsItem(newsId: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('news').delete().eq('id', newsId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.news = (state.news || []).filter((n) => n.id !== newsId);
+  saveLocalState(state);
+}
+
+export async function saveSportFormSchema(
+  sportId: string,
+  formSchema: FormQuestion[],
+  applyToAll = false
+): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    if (applyToAll) {
+      const { error } = await supabase
+        .from('sports')
+        .update({ form_schema: formSchema })
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+    } else {
+      const { error } = await supabase
+        .from('sports')
+        .update({ form_schema: formSchema })
+        .eq('id', sportId);
+      if (error) throw error;
+    }
+    return;
+  }
+
+  const state = loadLocalState();
+  state.sports = state.sports.map((s) =>
+    applyToAll || s.id === sportId ? { ...s, form_schema: formSchema } : s
+  );
+  saveLocalState(state);
+}
+
+export async function submitCaptainTeamFinal(params: {
+  team_id: string;
+  sport_id: string;
+  captain_phone?: string;
+  team_name: string;
+  department: string;
+  year: string;
+  players: Array<{
+    name: string;
+    roll_no: string;
+    department: string;
+    year: string;
+    phone: string;
+    is_captain: boolean;
+    is_substitute: boolean;
+  }>;
+  form_responses: Record<string, string | string[]>;
+}): Promise<void> {
+  const now = new Date().toISOString();
+
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.rpc('submit_captain_team_final', {
+      p_team_id: params.team_id,
+      p_sport_id: params.sport_id,
+      p_captain_phone: params.captain_phone || '',
+      p_team_name: params.team_name.trim(),
+      p_department: params.department.trim(),
+      p_year: params.year.trim(),
+      p_players: params.players,
+      p_form_responses: params.form_responses,
+    });
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.teams = state.teams.map((t) =>
+    t.id === params.team_id
+      ? {
+          ...t,
+          team_name: params.team_name.trim(),
+          is_submitted: true,
+          submitted_at: now,
+          form_responses: params.form_responses,
+        }
+      : t
+  );
+  state.players = [
+    ...state.players.filter((p) => p.team_id !== params.team_id),
+    ...params.players.map((p) => ({
+      id: makeId('pl'),
+      team_id: params.team_id,
+      sport_id: params.sport_id,
+      name: p.name.trim(),
+      roll_no: p.roll_no.trim().toUpperCase(),
+      department: (p.department || params.department).trim(),
+      year: (p.year || params.year).trim(),
+      phone: (p.phone || '').trim(),
+      is_captain: p.is_captain,
+      is_substitute: p.is_substitute,
+    })),
+  ];
+  saveLocalState(state);
+}
+
+export async function addKnowledgeItem(params: {
+  title: string;
+  content: string;
+  category: KnowledgeCategory;
+  is_published: boolean;
+  author_name: string;
+  author_email: string;
+}): Promise<KnowledgeItem> {
+  if (useRemoteSupabase() && supabase) {
+    const { data, error } = await supabase
+      .from('knowledge_base')
+      .insert({
+        title: params.title.trim(),
+        content: params.content.trim(),
+        category: params.category,
+        is_published: params.is_published,
+        author_name: params.author_name.trim() || params.author_email,
+        author_email: params.author_email.trim().toLowerCase(),
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return data as KnowledgeItem;
+  }
+
+  const state = loadLocalState();
+  const item: KnowledgeItem = {
+    id: makeId('kb'),
+    title: params.title.trim(),
+    content: params.content.trim(),
+    category: params.category,
+    is_published: params.is_published,
+    author_name: params.author_name.trim() || params.author_email,
+    author_email: params.author_email.trim().toLowerCase(),
+    created_at: new Date().toISOString(),
+  };
+  state.knowledgeBase = [item, ...(state.knowledgeBase || [])];
+  saveLocalState(state);
+  return item;
+}
+
+export async function togglePublishKnowledgeItem(id: string, isPublished: boolean): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase
+      .from('knowledge_base')
+      .update({ is_published: !isPublished })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  const state = loadLocalState();
+  state.knowledgeBase = (state.knowledgeBase || []).map((k) =>
+    k.id === id ? { ...k, is_published: !isPublished } : k
+  );
+  saveLocalState(state);
+}
+
+export async function deleteKnowledgeItem(id: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { error } = await supabase.from('knowledge_base').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  const state = loadLocalState();
+  state.knowledgeBase = (state.knowledgeBase || []).filter((k) => k.id !== id);
+  saveLocalState(state);
+}
+
+export async function registerTeam(params: {
+  sport_id: string;
+  team_name: string;
+  department: string;
+  year: string;
+  captain_name: string;
+  captain_email: string;
+  captain_phone: string;
+  status?: TeamStatus;
+  players: Array<{
+    name: string;
+    roll_no: string;
+    department?: string;
+    year?: string;
+    phone?: string;
+    is_captain: boolean;
+    is_substitute: boolean;
+  }>;
+}): Promise<string> {
+  if (useRemoteSupabase() && supabase) {
+    const { data, error } = await supabase.rpc('register_team_atomic', {
+      p_sport_id: params.sport_id,
+      p_team_name: params.team_name,
+      p_department: params.department,
+      p_year: params.year,
+      p_captain_name: params.captain_name,
+      p_captain_email: params.captain_email,
+      p_captain_phone: params.captain_phone,
+      p_players: params.players,
+    });
+    if (error) throw error;
+    return data as string;
+  }
+
+  const state = loadLocalState();
+  const teamId = makeId('team');
+  state.teams.unshift({
+    id: teamId,
+    sport_id: params.sport_id,
+    team_name: params.team_name.trim(),
+    department: params.department.trim(),
+    year: params.year.trim(),
+    captain_name: params.captain_name.trim(),
+    captain_email: params.captain_email.trim().toLowerCase(),
+    captain_phone: params.captain_phone.trim(),
+    status: params.status || 'pending',
+    bonus_marks: 0,
+    notes: '',
+    created_at: new Date().toISOString(),
+  });
+  for (const p of params.players) {
+    state.players.push({
+      id: makeId('pl'),
+      team_id: teamId,
+      sport_id: params.sport_id,
+      name: p.name.trim(),
+      roll_no: p.roll_no.trim().toUpperCase(),
+      department: (p.department || params.department).trim(),
+      year: (p.year || params.year).trim(),
+      phone: (p.phone || '').trim(),
+      is_captain: p.is_captain,
+      is_substitute: p.is_substitute,
+    });
+  }
+  saveLocalState(state);
+  return teamId;
+}
+
+export async function clearTeamSubmission(teamId: string): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    await supabase.from('players').delete().eq('team_id', teamId);
+    const { error } = await supabase
+      .from('teams')
+      .update({
+        is_submitted: false,
+        submitted_at: null,
+        form_responses: {},
+      })
+      .eq('id', teamId);
+    if (error) throw error;
+    return;
+  }
+
+  const state = loadLocalState();
+  state.players = state.players.filter((p) => p.team_id !== teamId);
+  state.teams = state.teams.map((t) =>
+    t.id === teamId
+      ? {
+          ...t,
+          is_submitted: false,
+          submitted_at: null,
+          form_responses: {},
+        }
+      : t
+  );
+  saveLocalState(state);
+}
+
+export async function adminSaveTeamDetails(params: {
+  team: Team;
+  players: Player[];
+}): Promise<void> {
+  if (useRemoteSupabase() && supabase) {
+    const { id, created_at: _c, players: _p, ...patch } = params.team;
+    const { error: tErr } = await supabase.from('teams').update(patch).eq('id', id);
+    if (tErr) throw tErr;
+
+    await supabase.from('players').delete().eq('team_id', id);
+    if (params.players.length > 0) {
+      const rows = params.players
+        .filter((p) => p.name.trim() && p.roll_no.trim())
+        .map((p) => ({
+          team_id: id,
+          sport_id: params.team.sport_id,
+          name: p.name.trim(),
+          roll_no: p.roll_no.trim().toUpperCase(),
+          department: (p.department || params.team.department).trim(),
+          year: (p.year || params.team.year).trim(),
+          phone: (p.phone || '').trim(),
+          is_captain: Boolean(p.is_captain),
+          is_substitute: false,
+        }));
+      if (rows.length > 0) {
+        const { error: pErr } = await supabase.from('players').insert(rows);
+        if (pErr) throw pErr;
+      }
+    }
+    return;
+  }
+
+  const state = loadLocalState();
+  state.teams = state.teams.map((t) => (t.id === params.team.id ? { ...params.team } : t));
+  state.players = [
+    ...state.players.filter((p) => p.team_id !== params.team.id),
+    ...params.players
+      .filter((p) => p.name.trim() && p.roll_no.trim())
+      .map((p) => ({
+        ...p,
+        id: p.id || makeId('pl'),
+        team_id: params.team.id,
+        sport_id: params.team.sport_id,
+        name: p.name.trim(),
+        roll_no: p.roll_no.trim().toUpperCase(),
+        is_substitute: false,
+      })),
+  ];
+  saveLocalState(state);
+}
