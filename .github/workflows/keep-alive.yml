@@ -1,0 +1,32 @@
+name: Keep Alive Ping
+
+on:
+  schedule:
+    # Runs every hour so Supabase Free Tier never pauses after 7 days idle
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth Health
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "Pinging Supabase..."
+            curl -sf -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/site_settings?select=id&limit=1" > /dev/null && echo "Supabase OK" || echo "Supabase ping returned non-200"
+          else
+            echo "Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in GitHub Repo Secrets to enable Supabase keep-alive."
+          fi
+
+      - name: Ping Website (optional)
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -n "$SITE_URL" ]; then
+            echo "Pinging $SITE_URL..."
+            curl -sf "$SITE_URL" > /dev/null && echo "Website OK" || echo "Website ping returned non-200"
+          fi
