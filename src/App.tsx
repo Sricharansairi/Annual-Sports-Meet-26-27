@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import Navbar from './components/Navbar';
 import FloatingAI from './components/FloatingAI';
 import ErrorBoundary from './components/ErrorBoundary';
+import StatusBanner from './components/StatusBanner';
 import { DialogProvider } from './components/AppDialog';
 import Home from './pages/Home';
 import Players from './pages/Players';
@@ -117,6 +118,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <DialogProvider>
+        <StatusBanner />
         <Router>
       <div className="min-h-screen bg-[#f6f4f5] text-slate-900">
         <Navbar />
