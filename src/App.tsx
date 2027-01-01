@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import type { Session } from '@supabase/supabase-js';
 import Navbar from './components/Navbar';
 import FloatingAI from './components/FloatingAI';
+import ErrorBoundary from './components/ErrorBoundary';
 import { DialogProvider } from './components/AppDialog';
 import Home from './pages/Home';
 import Players from './pages/Players';
 import Achievements from './pages/Achievements';
 import About from './pages/About';
 import Contact from './pages/Contact';
+import NotFound from './pages/NotFound';
 import ReviewFlipbook from './components/ReviewFlipbook';
 import CaptainPortal from './pages/CaptainPortal';
 import AdminLogin from './pages/AdminLogin';
@@ -113,8 +115,9 @@ export default function App() {
   const canAccessAdmin = isSupabaseConfigured && Boolean(session && isAdmin);
 
   return (
-    <DialogProvider>
-      <Router>
+    <ErrorBoundary>
+      <DialogProvider>
+        <Router>
       <div className="min-h-screen bg-[#f6f4f5] text-slate-900">
         <Navbar />
         <Routes>
@@ -211,7 +214,7 @@ export default function App() {
               )
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
 
         <footer className="mt-8 border-t border-slate-100 py-5 text-center text-xs text-slate-400">
@@ -220,5 +223,6 @@ export default function App() {
       </div>
     </Router>
     </DialogProvider>
+    </ErrorBoundary>
   );
 }

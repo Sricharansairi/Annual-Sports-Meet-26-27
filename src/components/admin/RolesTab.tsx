@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Users,
   Shield,
@@ -23,6 +23,7 @@ import {
   saveRoles,
   saveTrackedUsers,
   submitPlayerApplication,
+  syncRolesFromSupabase,
   updateApplicationStatus,
 } from '../../lib/rolesStore';
 import { processAthletePortrait } from '../../lib/portraitProcessor';
@@ -50,6 +51,16 @@ export default function RolesTab({ reviewerName }: RolesTabProps) {
   const [totalVisits] = useState<number>(() => getTotalSiteVisits());
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    void syncRolesFromSupabase()
+      .then((res) => {
+        setRoles(res.roles);
+        setUsers(res.users);
+        setApplications(res.applications);
+      })
+      .catch(() => {});
+  }, []);
   const { confirm } = useDialog();
 
   // Role Editor Modal

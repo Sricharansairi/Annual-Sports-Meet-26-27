@@ -1,4 +1,5 @@
 import { makeId } from './store';
+import { isSupabaseConfigured, supabase } from './supabase';
 import type {
   AppNotification,
   ApplicationStatus,
@@ -149,6 +150,53 @@ export function loadRoles(): RoleDefinition[] {
 
 export function saveRoles(roles: RoleDefinition[]): void {
   safeWrite(ROLES_KEY, roles);
+  if (isSupabaseConfigured && supabase) {
+    void Promise.resolve(
+      supabase.from('roles').upsert(
+        roles.map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description,
+          permissions: r.permissions,
+          is_system: Boolean(r.is_system),
+        }))
+      )
+    ).catch(() => {});
+  }
+}
+
+export async function syncRolesFromSupabase(): Promise<{
+  roles: RoleDefinition[];
+  users: TrackedUser[];
+  applications: PlayerApplication[];
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      roles: loadRoles(),
+      users: loadTrackedUsers(),
+      applications: loadApplications(),
+    };
+  }
+  const [rolesRes, usersRes, appsRes] = await Promise.all([
+    supabase.from('roles').select('*').order('created_at'),
+    supabase.from('tracked_users').select('*').order('last_seen', { ascending: false }),
+    supabase.from('player_applications').select('*').order('created_at', { ascending: false }),
+  ]);
+
+  const roles = !rolesRes.error && rolesRes.data && rolesRes.data.length > 0
+    ? (rolesRes.data as RoleDefinition[])
+    : loadRoles();
+  const users = !usersRes.error && usersRes.data && usersRes.data.length > 0
+    ? (usersRes.data as TrackedUser[])
+    : loadTrackedUsers();
+  const applications = !appsRes.error && appsRes.data
+    ? (appsRes.data as PlayerApplication[])
+    : loadApplications();
+
+  safeWrite(ROLES_KEY, roles);
+  safeWrite(USERS_KEY, users);
+  safeWrite(APPS_KEY, applications);
+  return { roles, users, applications };
 }
 
 export function loadTrackedUsers(): TrackedUser[] {
@@ -186,6 +234,9 @@ export function recordLoggedInUser(email: string, name?: string): TrackedUser[] 
 
 export function saveTrackedUsers(users: TrackedUser[]): void {
   safeWrite(USERS_KEY, users);
+  if (isSupabaseConfigured && supabase) {
+    void Promise.resolve(supabase.from('tracked_users').upsert(users)).catch(() => {});
+  }
 }
 
 export function loadApplications(): PlayerApplication[] {
@@ -209,6 +260,9 @@ export function submitPlayerApplication(
   };
   const next = [created, ...list];
   safeWrite(APPS_KEY, next);
+  if (isSupabaseConfigured && supabase) {
+    void Promise.resolve(supabase.from('player_applications').insert(created)).catch(() => {});
+  }
   return created;
 }
 
@@ -235,6 +289,19 @@ export function updateApplicationStatus(params: {
 
   // Send notification to applicant's Gmail inbox in-app
   if (target) {
+    if (isSupabaseConfigured && supabase) {
+      void Promise.resolve(
+        supabase
+          .from('player_applications')
+          .update({
+            status: target.status,
+            admin_note: target.admin_note,
+            reviewed_by: target.reviewed_by,
+            reviewed_at: target.reviewed_at,
+          })
+          .eq('id', target.id)
+      ).catch(() => {});
+    }
     addNotification({
       recipient_email: target.email,
       title: `Application ${params.status.replace('_', ' ')} — ${target.sport_name}`,
@@ -271,5 +338,8 @@ export function addNotification(input: {
     created_at: new Date().toISOString(),
   };
   safeWrite(NOTIFS_KEY, [created, ...all]);
+  if (isSupabaseConfigured && supabase) {
+    void Promise.resolve(supabase.from('notifications').insert(created)).catch(() => {});
+  }
   return created;
 }
