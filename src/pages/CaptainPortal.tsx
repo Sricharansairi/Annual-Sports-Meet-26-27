@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { LogOut, CheckCircle2, Plus, Trash2, Lock } from 'lucide-react';
 import { matchCaptain, type CaptainMatchResult } from '../utils/captainMatch';
 import { submitCaptainTeamFinal } from '../lib/store';
+import { useDialog } from '../components/AppDialog';
 import type { AppDataState, FormQuestion } from '../types';
 
 interface CaptainPortalProps {
@@ -33,7 +34,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [currentSectionIdx, setCurrentSectionIdx] = useState(0);
-  const [selectedTestSportId, setSelectedTestSportId] = useState<string>('');
+  const { confirm } = useDialog();
 
   // Restore session on reload
   useEffect(() => {
@@ -57,7 +58,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
   useEffect(() => {
     if (!verified?.team) return;
     const team = data.teams.find((t) => t.id === verified.team!.id) || verified.team;
-    const activeSportId = selectedTestSportId || team.sport_id;
+    const activeSportId = team.sport_id;
     const sport =
       data.sports.find((s) => s.id === activeSportId) ||
       data.sports[0] ||
@@ -99,7 +100,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
     }
 
     setPlayerDrafts(initialDrafts.slice(0, targetSlots));
-  }, [verified?.team?.id, selectedTestSportId, data.sports]);
+  }, [verified?.team?.id, data.sports]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,38 +112,9 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
         sessionStorage.setItem(SESSION_KEY, result.team.id);
         setVerified(result);
       } else {
-        // Test mode: allow entering with any credentials
-        const fallbackTeam = data.teams[0];
-        const fallbackSport = fallbackTeam
-          ? data.sports.find((s) => s.id === fallbackTeam.sport_id)
-          : data.sports[0];
-        const fallbackRoster = fallbackTeam
-          ? data.players.filter((p) => p.team_id === fallbackTeam.id)
-          : [];
-        const testTeam = fallbackTeam || {
-          id: 'test-team',
-          sport_id: fallbackSport?.id || '',
-          team_name: 'Sample Team',
-          department: 'CSE',
-          year: '3rd',
-          captain_name: name.trim() || 'Captain',
-          captain_email: 'captain@college.edu',
-          captain_phone: phone.trim() || '0000000000',
-          status: 'pending' as const,
-          bonus_marks: 0,
-          notes: '',
-          is_submitted: false,
-          created_at: new Date().toISOString(),
-        };
-        sessionStorage.setItem(SESSION_KEY, testTeam.id);
-        setVerified({
-          matched: true,
-          team: testTeam,
-          sport: fallbackSport,
-          roster: fallbackRoster,
-          reason: 'Verified',
-          usedAI: false,
-        });
+        setError(
+          result.reason || 'No matching captain registration found. Please check your Roll Number and Mobile Number.'
+        );
       }
     } finally {
       setChecking(false);
@@ -223,7 +195,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
     setSubmitError('');
 
     const team = data.teams.find((t) => t.id === verified.team!.id) || verified.team;
-    const activeSportId = selectedTestSportId || team.sport_id;
+    const activeSportId = team.sport_id;
     const sport = data.sports.find((s) => s.id === activeSportId) || verified.sport;
     const customQuestions = (sport?.form_schema || []).filter((q) => q.type !== 'section');
 
@@ -255,8 +227,9 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
       }
     }
 
-    const ok = window.confirm(
-      'Once you submit, your team details are final and cannot be changed. Do you want to submit now?'
+    const ok = await confirm(
+      'Once you submit, your team details are final and cannot be changed. Do you want to submit now?',
+      { title: 'Submit Final Team Details', confirmLabel: 'Submit Final Details' }
     );
     if (!ok) return;
 
@@ -286,7 +259,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
 
   if (verified && verified.team) {
     const team = data.teams.find((t) => t.id === verified.team!.id) || verified.team;
-    const activeSportId = selectedTestSportId || team.sport_id;
+    const activeSportId = team.sport_id;
     const sport =
       data.sports.find((s) => s.id === activeSportId) ||
       data.sports[0] ||
@@ -295,7 +268,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
     const customQuestions = sport?.form_schema || [];
     const maxTotal = sport ? sport.max_players : 20;
     const minRequired = sport ? sport.min_players : 1;
-    const isFinal = Boolean(team.is_submitted) && !selectedTestSportId;
+    const isFinal = Boolean(team.is_submitted);
 
     return (
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -316,33 +289,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
           </button>
         </div>
 
-        {/* Testing Sport Selector — shows all forms created by Admin */}
-        {data.sports.length > 0 && (
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-500">Available Forms:</span>
-            {data.sports.map((s) => {
-              const active = sport?.id === s.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedTestSportId(s.id);
-                    setSubmitError('');
-                    setCurrentSectionIdx(0);
-                  }}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
-                  }`}
-                >
-                  {s.name} ({s.gender_category})
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Assigned Sport Header */}
 
         {/* FINAL SUBMITTED READ-ONLY VIEW */}
         {isFinal ? (

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { addNewsItem, deleteNewsItem, updateNewsItem } from '../../lib/store';
 import { uploadMediaImage } from '../../lib/storage';
+import { useDialog } from '../AppDialog';
 import type { AppDataState, NewsCategory, NewsItem } from '../../types';
 
 interface NewsTabProps {
@@ -65,6 +66,7 @@ export default function NewsTab({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const { confirm } = useDialog();
 
   const items = [...(data.news || [])].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -343,7 +345,7 @@ export default function NewsTab({
                       <button
                         type="button"
                         onClick={async () => {
-                          if (!window.confirm(`Delete "${item.title}"?`)) return;
+                          if (!(await confirm(`Delete "${item.title}"?`, { title: 'Delete News', confirmLabel: 'Delete', danger: true }))) return;
                           try {
                             await deleteNewsItem(item.id);
                             await onRefresh();

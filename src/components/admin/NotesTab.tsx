@@ -8,6 +8,7 @@ import {
   togglePinAdminNote,
   togglePublishKnowledgeItem,
 } from '../../lib/store';
+import { useDialog } from '../AppDialog';
 import type { AppDataState, KnowledgeCategory } from '../../types';
 
 interface NotesTabProps {
@@ -23,6 +24,7 @@ export default function NotesTab({
   adminEmail,
   onRefresh,
 }: NotesTabProps) {
+  const { confirm } = useDialog();
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -130,7 +132,7 @@ export default function NotesTab({
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!window.confirm('Delete this note?')) return;
+                      if (!(await confirm('Delete this note?', { title: 'Delete Note', confirmLabel: 'Delete', danger: true }))) return;
                       await deleteAdminNote(n.id);
                       await onRefresh();
                     }}
@@ -232,7 +234,7 @@ export default function NotesTab({
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!window.confirm(`Delete "${k.title}"?`)) return;
+                      if (!(await confirm(`Delete "${k.title}"?`, { title: 'Delete Knowledge Entry', confirmLabel: 'Delete', danger: true }))) return;
                       await deleteKnowledgeItem(k.id);
                       await onRefresh();
                     }}

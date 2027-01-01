@@ -170,17 +170,36 @@ export async function analyzeExcelFile(
   };
 }
 
-/** Converts a standard Google Sheet share/edit URL to its direct CSV export URL if needed. */
+/** Converts a standard Google Sheet share/edit/pubhtml URL (or bare Sheet ID) to its direct CSV export URL. */
 export function toGoogleSheetCsvUrl(rawUrl: string): string {
   const url = rawUrl.trim();
   if (!url) return '';
+
+  // Catch accidental Google Form URLs early with a clear explanation
+  if (url.includes('docs.google.com/forms/')) {
+    throw new Error(
+      'That is a Google Form link, not a Sheet. Open your Form → Responses → Link to Sheets, publish that Sheet as CSV (File → Share → Publish to web → CSV), and paste the Sheet URL here.'
+    );
+  }
+
   if (url.includes('output=csv') || url.includes('format=csv')) return url;
+
+  if (url.includes('/pubhtml')) {
+    return url.replace('/pubhtml', '/pub?output=csv');
+  }
+
   const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (match) {
     const gidMatch = url.match(/gid=([0-9]+)/);
     const gid = gidMatch ? `&gid=${gidMatch[1]}` : '';
     return `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv${gid}`;
   }
+
+  // Bare Spreadsheet ID fallback
+  if (/^[a-zA-Z0-9-_]{25,}$/.test(url)) {
+    return `https://docs.google.com/spreadsheets/d/${url}/export?format=csv`;
+  }
+
   return url;
 }
 
@@ -191,13 +210,25 @@ export async function analyzeGoogleSheetUrl(
   existingTeams: Team[]
 ): Promise<ExcelAnalysisResult> {
   const csvUrl = toGoogleSheetCsvUrl(rawUrl);
-  const res = await fetch(csvUrl);
+  let res: Response;
+  try {
+    res = await fetch(csvUrl);
+  } catch {
+    throw new Error(
+      'Browser blocked reading the Sheet (CORS or private sheet). In Google Sheets click File → Share → Publish to web → select CSV → Publish, then paste that link.'
+    );
+  }
   if (!res.ok) {
     throw new Error(
       `Could not fetch sheet (HTTP ${res.status}). Make sure the sheet is published to web as CSV.`
     );
   }
   const csvText = await res.text();
+  if (csvText.trim().startsWith('<!DOCTYPE html') || csvText.trim().startsWith('<html')) {
+    throw new Error(
+      'Google returned a login page instead of CSV. Open the Sheet → File → Share → Publish to web → select CSV, and paste the published CSV URL.'
+    );
+  }
   const file = new File([csvText], 'Google_Sheet_Sync.csv', { type: 'text/csv' });
   return analyzeExcelFile(file, sports, existingTeams);
 }

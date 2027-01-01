@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import type { Session } from '@supabase/supabase-js';
 import Navbar from './components/Navbar';
 import FloatingAI from './components/FloatingAI';
+import { DialogProvider } from './components/AppDialog';
 import Home from './pages/Home';
 import Players from './pages/Players';
 import Achievements from './pages/Achievements';
@@ -12,7 +13,7 @@ import ReviewFlipbook from './components/ReviewFlipbook';
 import CaptainPortal from './pages/CaptainPortal';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
-import { fetchAllData, loadLocalState, setTestingLocalMode } from './lib/store';
+import { fetchAllData, loadLocalState } from './lib/store';
 import { incrementSiteVisit, recordLoggedInUser } from './lib/rolesStore';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { AppDataState } from './types';
@@ -22,9 +23,6 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminName, setAdminName] = useState('Admin');
-  const [previewAdmin, setPreviewAdmin] = useState(
-    () => sessionStorage.getItem('asm_preview_admin') === '1'
-  );
 
   const refresh = useCallback(async () => {
     try {
@@ -49,9 +47,8 @@ export default function App() {
   }, [session?.user?.email]);
 
   useEffect(() => {
-    setTestingLocalMode(previewAdmin && !session);
     refresh();
-  }, [previewAdmin, session, refresh]);
+  }, [session, refresh]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -106,7 +103,6 @@ export default function App() {
 
   const handleSignOut = async () => {
     sessionStorage.removeItem('asm_preview_admin');
-    setPreviewAdmin(false);
     if (isSupabaseConfigured && supabase && session) {
       await supabase.auth.signOut();
       setSession(null);
@@ -114,10 +110,11 @@ export default function App() {
     }
   };
 
-  const canAccessAdmin = previewAdmin || (isSupabaseConfigured && Boolean(session && isAdmin));
+  const canAccessAdmin = isSupabaseConfigured && Boolean(session && isAdmin);
 
   return (
-    <Router>
+    <DialogProvider>
+      <Router>
       <div className="min-h-screen bg-[#f6f4f5] text-slate-900">
         <Navbar />
         <Routes>
@@ -199,8 +196,8 @@ export default function App() {
               canAccessAdmin ? (
                 <AdminDashboard
                   data={data}
-                  userName={isSupabaseConfigured && isAdmin ? adminName : 'Admin'}
-                  userEmail={session?.user?.email || 'Testing Admin Mode'}
+                  userName={adminName}
+                  userEmail={session?.user?.email || ''}
                   onRefresh={refresh}
                   onSignOut={handleSignOut}
                 />
@@ -209,10 +206,6 @@ export default function App() {
                   signedInEmail={session?.user?.email}
                   onClaimedAdmin={async () => {
                     await checkAdmin(session?.user?.email);
-                  }}
-                  onPreviewEnter={() => {
-                    sessionStorage.setItem('asm_preview_admin', '1');
-                    setPreviewAdmin(true);
                   }}
                 />
               )
@@ -226,5 +219,6 @@ export default function App() {
         </footer>
       </div>
     </Router>
+    </DialogProvider>
   );
 }

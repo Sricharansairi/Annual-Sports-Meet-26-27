@@ -28,6 +28,7 @@ import {
 import { processAthletePortrait } from '../../lib/portraitProcessor';
 import { makeId } from '../../lib/store';
 import AthletePortraitFrame from '../AthletePortraitFrame';
+import { useDialog } from '../AppDialog';
 import type {
   ApplicationStatus,
   PlayerApplication,
@@ -49,6 +50,7 @@ export default function RolesTab({ reviewerName }: RolesTabProps) {
   const [totalVisits] = useState<number>(() => getTotalSiteVisits());
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState('');
+  const { confirm } = useDialog();
 
   // Role Editor Modal
   const [editingRole, setEditingRole] = useState<RoleDefinition | null>(null);
@@ -177,12 +179,12 @@ export default function RolesTab({ reviewerName }: RolesTabProps) {
     setShowRoleModal(false);
   };
 
-  const handleDeleteRole = (r: RoleDefinition) => {
+  const handleDeleteRole = async (r: RoleDefinition) => {
     if (r.is_system) {
       setMsg('System Super Admin role cannot be deleted.');
       return;
     }
-    if (!window.confirm(`Delete role "${r.name}" and revoke it from all users?`)) return;
+    if (!(await confirm(`Delete role "${r.name}" and revoke it from all users?`, { title: 'Delete Role', confirmLabel: 'Delete', danger: true }))) return;
     const nextRoles = roles.filter((x) => x.id !== r.id);
     const nextUsers = users.map((u) => ({
       ...u,

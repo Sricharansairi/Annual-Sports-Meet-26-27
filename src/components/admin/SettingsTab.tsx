@@ -5,6 +5,7 @@ import { buildWorkbookExports, exportFullBackupJSON, exportStyledExcel } from '.
 import { computeStandings } from '../../utils/matchmaker';
 import { resetPreviewData, updateSiteSettings } from '../../lib/store';
 import { isSupabaseConfigured } from '../../lib/supabase';
+import { useDialog } from '../AppDialog';
 import type { AIConfig, AIProviderType, AppDataState } from '../../types';
 
 interface SettingsTabProps {
@@ -16,6 +17,7 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
   const [site, setSite] = useState(data.settings);
   const [ai, setAi] = useState<AIConfig>(loadAIConfig());
   const [msg, setMsg] = useState('');
+  const { confirm } = useDialog();
 
   const handleSaveSite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,7 +174,7 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
           {!isSupabaseConfigured && (
             <button
               onClick={async () => {
-                if (!window.confirm('Reset local preview data to defaults?')) return;
+                if (!(await confirm('Reset local preview data to defaults?', { title: 'Reset Data', confirmLabel: 'Reset', danger: true }))) return;
                 resetPreviewData();
                 await onRefresh();
                 setMsg('Preview data reset.');

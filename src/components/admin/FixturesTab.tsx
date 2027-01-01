@@ -16,6 +16,7 @@ import { generateFixtures } from '../../utils/matchmaker';
 import { buildEvenPairs, generateMatchesWithAI } from '../../utils/aiMatchmaker';
 import { makeId, replaceMatchesForSport, updateSiteSettings, updateTeam } from '../../lib/store';
 import { SportIconBadge, YearIcon } from '../SportIcon';
+import { useDialog } from '../AppDialog';
 import BracketView from './BracketView';
 import type { AppDataState, CustomPool, Match, Team } from '../../types';
 
@@ -79,6 +80,7 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [msg, setMsg] = useState('');
+  const { confirm, prompt } = useDialog();
 
   // Drag / Hold-to-Map state
   const [dragTeamId, setDragTeamId] = useState<string | null>(null);
@@ -104,40 +106,40 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
     void updateSiteSettings({ custom_years: next }).catch(() => {});
   };
 
-  const handleAddYear = () => {
-    const name = window.prompt('Enter new year / group label (e.g. 5th, M.Tech, Alumni):', '');
+  const handleAddYear = async () => {
+    const name = await prompt('Enter new year / group label (e.g. 5th, M.Tech, Alumni):', '', { title: 'Add Year / Group', confirmLabel: 'Add' });
     if (!name || !name.trim()) return;
     const clean = name.trim();
     if (customYears.includes(clean)) return;
     updateYears([...customYears, clean]);
   };
 
-  const handleRenameYear = (yr: string) => {
-    const name = window.prompt('Rename year / group:', yr);
+  const handleRenameYear = async (yr: string) => {
+    const name = await prompt('Rename year / group:', yr, { title: 'Rename Year / Group', confirmLabel: 'Rename' });
     if (!name || !name.trim() || name.trim() === yr) return;
     updateYears(customYears.map((y) => (y === yr ? name.trim() : y)));
   };
 
-  const handleDeleteYear = (yr: string) => {
-    if (!window.confirm(`Remove "${yr} Year" card from Matchmaking?`)) return;
+  const handleDeleteYear = async (yr: string) => {
+    if (!(await confirm(`Remove "${yr} Year" card from Matchmaking?`, { title: 'Remove Year', confirmLabel: 'Remove', danger: true }))) return;
     updateYears(customYears.filter((y) => y !== yr));
     if (selectedGroup === yr) setSelectedGroup(null);
   };
 
-  const handleAddPool = () => {
-    const name = window.prompt('Name for the new pool:', `Pool ${pools.length + 1}`);
+  const handleAddPool = async () => {
+    const name = await prompt('Name for the new pool:', `Pool ${pools.length + 1}`, { title: 'Create New Pool', confirmLabel: 'Create' });
     if (!name || !name.trim()) return;
     updatePools([...pools, { id: makeId('pool'), name: name.trim(), teamIds: [] }]);
   };
 
-  const handleRenamePool = (pool: CustomPool) => {
-    const name = window.prompt('Rename pool:', pool.name);
+  const handleRenamePool = async (pool: CustomPool) => {
+    const name = await prompt('Rename pool:', pool.name, { title: 'Rename Pool', confirmLabel: 'Rename' });
     if (!name || !name.trim()) return;
     updatePools(pools.map((p) => (p.id === pool.id ? { ...p, name: name.trim() } : p)));
   };
 
-  const handleDeletePool = (pool: CustomPool) => {
-    if (!window.confirm(`Delete pool "${pool.name}"?`)) return;
+  const handleDeletePool = async (pool: CustomPool) => {
+    if (!(await confirm(`Delete pool "${pool.name}"?`, { title: 'Delete Pool', confirmLabel: 'Delete', danger: true }))) return;
     updatePools(pools.filter((p) => p.id !== pool.id));
     if (selectedGroup === `pool:${pool.id}`) setSelectedGroup(null);
   };
@@ -284,7 +286,7 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
 
   const handlePublishLock = async () => {
     if (!sport || !draft) return;
-    if (!window.confirm(`Save and LOCK this draw for ${sport.name}?`)) return;
+    if (!(await confirm(`Save and LOCK this draw for ${sport.name}?`, { title: 'Lock Draw', confirmLabel: 'Save & Lock' }))) return;
     setSaving(true);
     try {
       await replaceMatchesForSport(
@@ -301,7 +303,7 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
 
   const handleUnlock = async () => {
     if (!sport) return;
-    if (!window.confirm(`Unlock the draw for ${sport.name}?`)) return;
+    if (!(await confirm(`Unlock the draw for ${sport.name}?`, { title: 'Unlock Draw', confirmLabel: 'Unlock' }))) return;
     await replaceMatchesForSport(
       sport.id,
       existingMatches.map((m) => ({ ...m, is_locked: false }))

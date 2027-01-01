@@ -6,13 +6,11 @@ import { claimAdminAccess } from '../lib/store';
 interface AdminLoginProps {
   signedInEmail?: string;
   onClaimedAdmin?: () => Promise<void>;
-  onPreviewEnter: () => void;
 }
 
 export default function AdminLogin({
   signedInEmail,
   onClaimedAdmin,
-  onPreviewEnter,
 }: AdminLoginProps) {
   const [inviteCode, setInviteCode] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -20,7 +18,10 @@ export default function AdminLogin({
   const [loading, setLoading] = useState(false);
 
   const handleGoogleSignIn = async () => {
-    if (!supabase) return;
+    if (!supabase) {
+      setError('Authentication service is not configured.');
+      return;
+    }
     setError('');
     setLoading(true);
     const { error: authErr } = await supabase.auth.signInWithOAuth({
@@ -49,18 +50,18 @@ export default function AdminLogin({
 
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-md items-center px-4 py-12">
-      <div className="panel w-full p-8 text-center">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-900">
+      <div className="panel w-full p-8 text-center shadow-lg">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-900">
           {signedInEmail ? <KeyRound className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
         </div>
 
         {isSupabaseConfigured && signedInEmail ? (
           <>
-            <h1 className="mt-4 text-xl font-semibold text-slate-900">First-Time Admin Setup</h1>
+            <h1 className="mt-4 text-xl font-semibold text-slate-900">Admin Verification</h1>
             <p className="mt-1.5 text-sm text-slate-600">
-              Signed in as <span className="font-medium text-slate-900">{signedInEmail}</span>. Enter the admin access code once — you will not be asked again.
+              Signed in as <span className="font-medium text-slate-900">{signedInEmail}</span>. Enter the admin access code once to activate your account.
             </p>
-            <form onSubmit={handleClaim} className="mt-5 space-y-3 text-left">
+            <form onSubmit={handleClaim} className="mt-6 space-y-3.5 text-left">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Your Name</label>
                 <input
@@ -77,8 +78,8 @@ export default function AdminLogin({
                   type="password"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  className="input-field"
-                  placeholder="Enter one-time access code"
+                  className="input-field uppercase tracking-widest"
+                  placeholder="Enter access code"
                   required
                 />
               </div>
@@ -88,24 +89,22 @@ export default function AdminLogin({
                 </div>
               )}
               <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
-                {loading ? 'Verifying...' : 'Activate Admin Access'}
+                {loading ? 'Verifying...' : 'Authorize as Admin'}
               </button>
               <button
                 type="button"
                 onClick={() => supabase?.auth.signOut()}
                 className="btn-secondary w-full py-2 text-xs"
               >
-                Use another account
+                Use another Google account
               </button>
             </form>
           </>
         ) : (
           <>
-            <h1 className="mt-4 text-xl font-semibold text-slate-900">Admin Console</h1>
+            <h1 className="mt-4 text-xl font-semibold text-slate-900">Admin Sign In</h1>
             <p className="mt-1.5 text-sm text-slate-600">
-              {isSupabaseConfigured
-                ? 'Sign in with Google. First-time admins enter the invite code once; returning admins enter directly.'
-                : 'Local Preview Mode — enter directly to test all features, Excel import/export, matchmaking, shared notes, and AI search.'}
+              Sign in with your Google account. First-time admins enter the access code once to activate access.
             </p>
 
             {error && (
@@ -114,22 +113,14 @@ export default function AdminLogin({
               </div>
             )}
 
-            <div className="mt-6 space-y-2">
-              {isSupabaseConfigured ? (
-                <>
-                  <button onClick={onPreviewEnter} className="btn-primary w-full py-2.5">
-                    Enter Admin (Testing)
-                  </button>
-                  <button onClick={handleGoogleSignIn} disabled={loading} className="btn-secondary w-full py-2.5">
-                    {loading ? 'Redirecting...' : 'Continue with Google'}
-                  </button>
-                </>
-              ) : (
-                <button onClick={onPreviewEnter} className="btn-primary w-full py-2.5">
-                  Enter Admin Preview
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={loading || !isSupabaseConfigured}
+              className="btn-primary mt-6 w-full py-2.5"
+            >
+              {loading ? 'Redirecting...' : 'Continue with Google'}
+            </button>
           </>
         )}
       </div>

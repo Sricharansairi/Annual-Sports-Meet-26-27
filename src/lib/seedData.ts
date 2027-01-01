@@ -1,9 +1,7 @@
-import type { AppDataState, GenderCategory, Sport, Team, Player } from '../types';
+import type { AppDataState, GenderCategory, Sport } from '../types';
 
 export const DEPARTMENTS = ['CSE', 'ECE', 'EEE', 'MECH', 'AIML', 'DS', 'IT', 'CIVIL', 'MBA'];
-export const TEST_DEPARTMENTS = ['CSE', 'ECE', 'EEE', 'MECH', 'AIML', 'DS'];
 export const YEARS = ['1st', '2nd', '3rd', '4th', 'Mixed'];
-export const TEST_YEARS = ['1st', '2nd', '3rd'];
 
 const OFFICIAL_DESCRIPTION =
   'Welcome to the official registration of Sri Indu Institute of Engineering and Technology – Annual Sports Meet 2026-2027, scheduled from January 27–30, 2027. All HODs and Faculty Coordinators are requested to submit the registration details of eligible students from their respective departments. Ensure that all participant details, sports selections, and gender categories are accurate and verified before submission. Let us come together to encourage sporting talent, promote teamwork, and celebrate the true spirit of sportsmanship!';
@@ -49,51 +47,6 @@ const OFFICIAL_SPORTS: Sport[] = SPORT_DEFS.map((d) => ({
   form_schema: [],
 }));
 
-// Generate 6 department teams per sport rotated across 1st, 2nd, and 3rd year for testing
-const GENERATED_TEAMS: Team[] = [];
-const GENERATED_PLAYERS: Player[] = [];
-let phoneSeq = 9848010000;
-
-for (const sport of OFFICIAL_SPORTS) {
-  TEST_DEPARTMENTS.forEach((dept, dIdx) => {
-    const year = TEST_YEARS[dIdx % TEST_YEARS.length];
-    const teamId = `tm-${sport.id}-${dept.toLowerCase()}-${year.replace(/\D/g, '')}`;
-    const phone = String(phoneSeq++);
-    const rollPrefix = year === '1st' ? '26' : year === '2nd' ? '25' : '24';
-    const rollNo = `${rollPrefix}X31A${dept.slice(0, 2)}${(dIdx + 1).toString().padStart(2, '0')}`;
-    const captainName = `${dept} ${year} Captain`;
-
-    GENERATED_TEAMS.push({
-      id: teamId,
-      sport_id: sport.id,
-      team_name: `${dept} (${year})`,
-      department: dept,
-      year,
-      captain_name: captainName,
-      captain_email: `${dept.toLowerCase()}.${year.replace(/\D/g, '')}.${sport.id}@sriindu.edu`,
-      captain_phone: phone,
-      status: 'approved',
-      bonus_marks: 0,
-      notes: 'Seeded test team',
-      is_submitted: false,
-      created_at: new Date().toISOString(),
-    });
-
-    GENERATED_PLAYERS.push({
-      id: `pl-${teamId}-cap`,
-      team_id: teamId,
-      sport_id: sport.id,
-      name: captainName,
-      roll_no: rollNo,
-      department: dept,
-      year,
-      phone,
-      is_captain: true,
-      is_substitute: false,
-    });
-  });
-}
-
 export const INITIAL_SEED_DATA: AppDataState = {
   settings: {
     id: 'main',
@@ -103,13 +56,13 @@ export const INITIAL_SEED_DATA: AppDataState = {
     registration_enabled: true,
   },
   sports: OFFICIAL_SPORTS,
-  teams: GENERATED_TEAMS,
-  players: GENERATED_PLAYERS,
+  teams: [],
+  players: [],
   matches: [],
   adminNotes: [
     {
       id: 'note-official-dates',
-      content: 'Annual Sports Meet 2026–2027 is scheduled from January 27–30, 2027. 10 official divisions seeded with 6 department teams each (1st, 2nd & 3rd year) for testing.',
+      content: 'Annual Sports Meet 2026–2027 is scheduled from January 27–30, 2027.',
       author_name: 'Event Admin',
       author_email: 'admin@sriindu.edu',
       is_pinned: true,

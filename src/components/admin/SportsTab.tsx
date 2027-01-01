@@ -17,6 +17,7 @@ import GhostInput from '../GhostInput';
 import { makeId, upsertSport, deleteSport, updateTeam, updateSiteSettings } from '../../lib/store';
 import { exportStyledExcel } from '../../utils/excel';
 import { detectHighestPlayerNumber } from '../../utils/smartSuggestions';
+import { useDialog } from '../AppDialog';
 import SportDetailsTab from './SportDetailsTab';
 import type {
   AppDataState,
@@ -104,6 +105,7 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
       : loadPresets()
   );
   const [presetMsg, setPresetMsg] = useState('');
+  const { confirm, prompt } = useDialog();
 
   const questions = form.form_schema || [];
   const sportTeams = editingId ? data.teams.filter((t) => t.sport_id === editingId) : [];
@@ -314,14 +316,15 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
     );
   };
 
-  const handleSaveAsPreset = () => {
+  const handleSaveAsPreset = async () => {
     if (questions.length === 0) {
       setPresetMsg('Add at least one question before saving a preset.');
       return;
     }
-    const name = window.prompt(
+    const name = await prompt(
       'Enter a name for this saved form preset (e.g. Standard Team Sheet):',
-      form.name ? `${form.name} Preset` : 'Team Form Preset'
+      form.name ? `${form.name} Preset` : 'Team Form Preset',
+      { title: 'Save Form Preset', confirmLabel: 'Save Preset' }
     );
     if (!name || !name.trim()) return;
     const preset: SavedFormPreset = {
@@ -505,7 +508,7 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
   };
 
   const handleDelete = async (sport: Sport) => {
-    if (!window.confirm(`Delete "${sport.name}" and all its teams/matches?`)) return;
+    if (!(await confirm(`Delete "${sport.name}" and all its teams/matches?`, { title: 'Delete Sport', confirmLabel: 'Delete', danger: true }))) return;
     await deleteSport(sport.id);
     if (editingId === sport.id) setShowPanel(false);
     await onRefresh();

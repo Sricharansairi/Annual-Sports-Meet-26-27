@@ -14,6 +14,7 @@ import {
   makeId,
   updateTeam,
 } from '../../lib/store';
+import { useDialog } from '../AppDialog';
 import type { AppDataState, ExcelAnalysisResult, Player, Team, TeamStatus } from '../../types';
 
 const SHEET_URL_KEY = 'asm_2026_27_google_sheet_url';
@@ -39,6 +40,7 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
   const [importMsg, setImportMsg] = useState('');
   const [importErr, setImportErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const { confirm } = useDialog();
 
   // Team View / Edit Modal state
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
@@ -66,9 +68,10 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
 
   const handleClearTeam = async (team: Team) => {
     if (
-      !window.confirm(
-        `Clear all submitted players & form responses for "${team.team_name}"? The team slot will remain.`
-      )
+      !(await confirm(
+        `Clear all submitted players & form responses for "${team.team_name}"? The team slot will remain.`,
+        { title: 'Clear Submission', confirmLabel: 'Clear', danger: true }
+      ))
     )
       return;
     await clearTeamSubmission(team.id);
@@ -582,7 +585,7 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
                       </button>
                       <button
                         onClick={async () => {
-                          if (!window.confirm(`Delete team "${t.team_name}"?`)) return;
+                          if (!(await confirm(`Delete team "${t.team_name}"?`, { title: 'Delete Team', confirmLabel: 'Delete', danger: true }))) return;
                           await deleteTeam(t.id);
                           await onRefresh();
                         }}
@@ -862,7 +865,7 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!window.confirm(`Delete team "${editingTeam.team_name}"?`)) return;
+                        if (!(await confirm(`Delete team "${editingTeam.team_name}"?`, { title: 'Delete Team', confirmLabel: 'Delete', danger: true }))) return;
                         await deleteTeam(editingTeam.id);
                         setEditingTeam(null);
                         await onRefresh();

@@ -16,14 +16,10 @@ import type {
   TeamStatus,
 } from '../types';
 
-const STORAGE_KEY = 'asm_2026_27_state_v3';
+const STORAGE_KEY = 'asm_2026_27_state_v4';
 
-let forceLocalTesting = false;
-export function setTestingLocalMode(active: boolean): void {
-  forceLocalTesting = active;
-}
 function useRemoteSupabase(): boolean {
-  return isSupabaseConfigured && Boolean(supabase) && !forceLocalTesting;
+  return isSupabaseConfigured && Boolean(supabase);
 }
 
 export function makeId(prefix = 'id'): string {
@@ -52,84 +48,6 @@ export function loadLocalState(): AppDataState {
       }
     }
 
-    // One-time seed: ensure all 7 sample Cricket teams (plain dept names) exist
-    const CRICKET_DEMO_FLAG = 'asm_2026_27_cricket_demo_7_reinject_v1';
-    if (!localStorage.getItem(CRICKET_DEMO_FLAG)) {
-      // Remove earlier demo rows that used suffix names (e.g. "CSE Strikers")
-      parsed.teams = parsed.teams.filter((t) => !t.id.startsWith('team-cricket-demo-'));
-      parsed.players = parsed.players.filter((p) => !p.id.startsWith('pl-cricket-demo-'));
-
-      let cricket = parsed.sports.find((s) => s.name.trim().toLowerCase() === 'cricket');
-      if (!cricket) {
-        cricket = {
-          id: 'sport-cricket-demo',
-          name: 'Cricket',
-          gender_category: 'men',
-          min_players: 11,
-          max_players: 11,
-          max_substitutes: 4,
-          max_teams: 16,
-          format: 'knockout',
-          points_win: 2,
-          points_draw: 1,
-          points_loss: 0,
-          score_label: 'Runs',
-          registration_open: true,
-          is_published: false,
-          venue: 'Main Ground',
-          rules: 'Standard inter-department T10 cricket rules.',
-          created_at: new Date().toISOString(),
-        };
-        parsed.sports.push(cricket);
-      }
-
-      const existingNames = new Set(
-        parsed.teams
-          .filter((t) => t.sport_id === cricket!.id)
-          .map((t) => t.team_name.trim().toLowerCase())
-      );
-      const sampleTeams = [
-        { name: 'CSE', dept: 'CSE', year: '3rd', captain: 'Bharath Kumar', roll: '23X31A05P0', phone: '9876543201' },
-        { name: 'ECE', dept: 'ECE', year: '3rd', captain: 'Karthik Reddy', roll: '23X31A0412', phone: '9876543202' },
-        { name: 'AIML', dept: 'AIML', year: '3rd', captain: 'Ravi Teja', roll: '23X31A6692', phone: '9876543203' },
-        { name: 'DS', dept: 'DS', year: '2nd', captain: 'B. Aravind', roll: '24X31A7203', phone: '9876543204' },
-        { name: 'MECH', dept: 'MECH', year: '4th', captain: 'Sandeep G', roll: '22X31A0318', phone: '9876543205' },
-        { name: 'IT', dept: 'IT', year: '2nd', captain: 'Siddharth M', roll: '24X31A1209', phone: '9876543206' },
-        { name: 'EEE', dept: 'EEE', year: '3rd', captain: 'Vikram K', roll: '23X31A0208', phone: '9876543207' },
-      ];
-      sampleTeams.forEach((st, i) => {
-        if (existingNames.has(st.name.toLowerCase())) return;
-        const teamId = `team-cricket-demo-${i + 1}`;
-        parsed.teams.push({
-          id: teamId,
-          sport_id: cricket!.id,
-          team_name: st.name,
-          department: st.dept,
-          year: st.year,
-          captain_name: st.captain,
-          captain_email: `${st.dept.toLowerCase()}.cricket@college.edu`,
-          captain_phone: st.phone,
-          status: 'approved',
-          bonus_marks: 0,
-          notes: 'Sample team for matchmaking test',
-          created_at: new Date().toISOString(),
-        });
-        parsed.players.push({
-          id: `pl-cricket-demo-${i + 1}`,
-          team_id: teamId,
-          sport_id: cricket!.id,
-          name: st.captain,
-          roll_no: st.roll,
-          department: st.dept,
-          year: st.year,
-          phone: st.phone,
-          is_captain: true,
-          is_substitute: false,
-        });
-      });
-      localStorage.setItem(CRICKET_DEMO_FLAG, 'true');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-    }
     parsed.sports = (parsed.sports || []).map((s) => ({
       ...s,
       is_published: typeof s.is_published === 'boolean' ? s.is_published : false,
