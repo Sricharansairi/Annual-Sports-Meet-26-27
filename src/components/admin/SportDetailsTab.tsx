@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
-import { ArrowLeft, Download, Users, Trophy, Layers } from 'lucide-react';
+import { ArrowLeft, Download, Users, Trophy, Layers, Plus, Edit2, Trash2 } from 'lucide-react';
 import { SportIconBadge, YearIcon } from '../SportIcon';
+import { useDialog } from '../AppDialog';
+import { updateSiteSettings } from '../../lib/store';
 import { computeStandings } from '../../utils/matchmaker';
 import { exportStyledExcel } from '../../utils/excel';
 import type { AppDataState } from '../../types';
@@ -9,7 +11,18 @@ interface SportDetailsTabProps {
   data: AppDataState;
 }
 
-const YEAR_CARDS = ['Overall', '1st', '2nd', '3rd', '4th'];
+const DEFAULT_YEARS = ['1st', '2nd', '3rd', '4th'];
+const YEARS_KEY = 'asm_2026_27_custom_years_v1';
+
+function loadStoredYears(): string[] {
+  try {
+    const raw = localStorage.getItem(YEARS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as string[]) : null;
+    return parsed && parsed.length > 0 ? parsed : DEFAULT_YEARS;
+  } catch {
+    return DEFAULT_YEARS;
+  }
+}
 
 export default function SportDetailsTab({ data }: SportDetailsTabProps) {
   const [selectedSportId, setSelectedSportId] = useState<string | null>(null);
@@ -18,6 +31,53 @@ export default function SportDetailsTab({ data }: SportDetailsTabProps) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [innerView, setInnerView] = useState<'registrations' | 'leaderboard' | 'matches'>('registrations');
+  const [customYears, setCustomYears] = useState<string[]>(() =>
+    data.settings.custom_years && data.settings.custom_years.length > 0
+      ? data.settings.custom_years
+      : loadStoredYears()
+  );
+  const { confirm, prompt } = useDialog();
+
+  const persistYears = (next: string[]) => {
+    setCustomYears(next);
+    try {
+      localStorage.setItem(YEARS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore quota error
+    }
+    void updateSiteSettings({ custom_years: next }).catch(() => {});
+  };
+
+  const handleAddYear = async () => {
+    const val = await prompt('Enter new year / group label (e.g. 5th, M.Tech, Alumni):', '', {
+      title: 'Add Year Card',
+      confirmLabel: 'Add Year',
+    });
+    if (!val || !val.trim()) return;
+    const clean = val.trim();
+    if (customYears.includes(clean)) return;
+    persistYears([...customYears, clean]);
+  };
+
+  const handleRenameYear = async (yr: string) => {
+    const val = await prompt('Rename year / group:', yr, {
+      title: 'Rename Year Card',
+      confirmLabel: 'Save',
+    });
+    if (!val || !val.trim() || val.trim() === yr) return;
+    persistYears(customYears.map((y) => (y === yr ? val.trim() : y)));
+  };
+
+  const handleDeleteYear = async (yr: string) => {
+    const ok = await confirm(`Remove "${yr} Year" card?`, {
+      title: 'Remove Year Card',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    persistYears(customYears.filter((y) => y !== yr));
+    if (selectedYear === yr) setSelectedYear(null);
+  };
 
   const selectedSport = data.sports.find((s) => s.id === selectedSportId) || null;
 
@@ -137,61 +197,97 @@ export default function SportDetailsTab({ data }: SportDetailsTabProps) {
     );
   }
 
-  // LEVEL 2: Year Playcards + Overall Card
+  // LEVEL 2: Year Playcards + Overall Card (Add / Rename / Delete synced with Supabase)
   if (!selectedYear) {
+    const yearCards = ['Overall', ...customYears];
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setSelectedSportId(null)}
-            className="btn-secondary py-1.5 px-3 text-xs"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Sports
-          </button>
-          <div className="flex items-center gap-2.5">
-            <SportIconBadge name={selectedSport.name} size="sm" />
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                {selectedSport.name} ({selectedSport.gender_category})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Pick a year card or Overall to view registrations, matches, and leaderboard.
-              </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSelectedSportId(null)}
+              className="btn-secondary py-1.5 px-3 text-xs"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> All Sports
+            </button>
+            <div className="flex items-center gap-2.5">
+              <SportIconBadge name={selectedSport.name} size="sm" />
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  {selectedSport.name} ({selectedSport.gender_category})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Pick a year card or Overall to view registrations, matches, and leaderboard.
+                </p>
+              </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleAddYear}
+            className="btn-primary py-1.5 px-3.5 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Year
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {YEAR_CARDS.map((yr) => {
+          {yearCards.map((yr) => {
             const yrTeams =
               yr === 'Overall' ? sportTeams : sportTeams.filter((t) => t.year === yr);
             const approved = yrTeams.filter((t) => t.status === 'approved').length;
             return (
-              <button
+              <div
                 key={yr}
-                type="button"
-                onClick={() => {
-                  setSelectedYear(yr);
-                  setInnerView('registrations');
-                }}
-                className="panel flex flex-col justify-between p-5 text-left transition-all hover:border-slate-900 hover:shadow-md"
+                className="panel flex flex-col justify-between p-5 transition-all hover:border-slate-900 hover:shadow-md"
               >
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800">
-                    <YearIcon label={yr} className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-slate-900">
-                      {yr === 'Overall' ? 'Overall (All Years)' : `${yr} Year`}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      {yrTeams.length} teams · {approved} approved
-                    </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedYear(yr);
+                    setInnerView('registrations');
+                  }}
+                  className="flex flex-col text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800">
+                      <YearIcon label={yr} className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900">
+                        {yr === 'Overall' ? 'Overall (All Years)' : `${yr} Year`}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {yrTeams.length} teams · {approved} approved
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <p className="mt-4 text-xs font-medium text-slate-500">Open details →</p>
-              </button>
+                  <p className="mt-4 text-xs font-medium text-slate-500">Open details →</p>
+                </button>
+
+                {yr !== 'Overall' && (
+                  <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRenameYear(yr)}
+                      className="text-slate-500 hover:text-slate-900"
+                      title="Rename year"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteYear(yr)}
+                      className="text-slate-400 hover:text-red-600"
+                      title="Delete year"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
