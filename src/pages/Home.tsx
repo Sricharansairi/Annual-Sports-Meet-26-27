@@ -75,6 +75,7 @@ export default function Home({ photos, news = [] }: HomeProps) {
   const pausedRef = useRef(false);
   const animatingStepRef = useRef(false);
   const setWidthRef = useRef(0);
+  const floatScrollRef = useRef(0);
 
   // Measure single-cycle width and start centered in the middle copy
   useEffect(() => {
@@ -85,7 +86,8 @@ export default function Home({ photos, news = [] }: HomeProps) {
       const singleCopy = el.scrollWidth / 3;
       if (singleCopy > 0) {
         setWidthRef.current = singleCopy;
-        if (el.scrollLeft < singleCopy * 0.25 || el.scrollLeft > singleCopy * 2.5) {
+        if (floatScrollRef.current < singleCopy * 0.25 || floatScrollRef.current > singleCopy * 2.5) {
+          floatScrollRef.current = singleCopy;
           el.scrollLeft = singleCopy;
         }
       }
@@ -94,10 +96,11 @@ export default function Home({ photos, news = [] }: HomeProps) {
     measure();
     window.addEventListener('resize', measure);
 
-    // Smooth continuous RAF circular scroll loop
+    // Smooth continuous RAF circular scroll loop using a float accumulator
+    // (avoids Chromium truncating sub-pixel scrollLeft increments to 0)
     let lastTs = performance.now();
     let rafId = 0;
-    const speedPxPerSec = 58;
+    const speedPxPerSec = 68;
 
     const tick = (now: number) => {
       const dt = Math.min(64, now - lastTs) / 1000;
@@ -107,13 +110,17 @@ export default function Home({ photos, news = [] }: HomeProps) {
       if (w > 0) {
         setWidthRef.current = w;
         if (!pausedRef.current && !animatingStepRef.current) {
-          el.scrollLeft += speedPxPerSec * dt;
-        }
-        // Seamless wrap-around (zero jump!)
-        if (el.scrollLeft >= w * 2) {
-          el.scrollLeft -= w;
-        } else if (el.scrollLeft <= 0) {
-          el.scrollLeft += w;
+          floatScrollRef.current += speedPxPerSec * dt;
+          // Seamless wrap-around (zero jump!)
+          if (floatScrollRef.current >= w * 2) {
+            floatScrollRef.current -= w;
+          } else if (floatScrollRef.current <= 0) {
+            floatScrollRef.current += w;
+          }
+          el.scrollLeft = floatScrollRef.current;
+        } else {
+          // Keep float accumulator synced after manual arrow step
+          floatScrollRef.current = el.scrollLeft;
         }
       }
 
@@ -136,15 +143,22 @@ export default function Home({ photos, news = [] }: HomeProps) {
 
     // Pre-wrap if near boundary so the smooth step always has cards ahead
     if (w > 0) {
-      if (dir === 1 && el.scrollLeft > w * 1.9) el.scrollLeft -= w;
-      if (dir === -1 && el.scrollLeft < w * 0.3) el.scrollLeft += w;
+      if (dir === 1 && el.scrollLeft > w * 1.9) {
+        el.scrollLeft -= w;
+        floatScrollRef.current = el.scrollLeft;
+      }
+      if (dir === -1 && el.scrollLeft < w * 0.3) {
+        el.scrollLeft += w;
+        floatScrollRef.current = el.scrollLeft;
+      }
     }
 
     animatingStepRef.current = true;
     el.scrollBy({ left: dir * step, behavior: 'smooth' });
     setTimeout(() => {
+      floatScrollRef.current = el.scrollLeft;
       animatingStepRef.current = false;
-    }, 520);
+    }, 550);
   };
 
   const allPublished = useMemo(
