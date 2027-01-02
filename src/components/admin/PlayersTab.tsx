@@ -138,6 +138,7 @@ export default function PlayersTab({ data }: PlayersTabProps) {
       const { dataUrl, bgRemoved } = await processAthletePortrait(file, {
         removeBackground: autoRemoveBg,
         onProgress: (s) => setPhotoStatus(s),
+        onInstantPreview: (previewUrl) => setDraft((prev) => ({ ...prev, photo_url: previewUrl })),
       });
       setDraft((prev) => ({ ...prev, photo_url: dataUrl }));
       setPhotoStatus(bgRemoved ? 'Background removed & framed!' : 'Photo cropped & framed.');

@@ -82,6 +82,7 @@ export default function Players({ data }: PlayersProps) {
       const { dataUrl, bgRemoved } = await processAthletePortrait(file, {
         removeBackground: autoRemoveBg,
         onProgress: (s) => setPhotoStatus(s),
+        onInstantPreview: (previewUrl) => setAppForm((prev) => ({ ...prev, photo_url: previewUrl })),
       });
       setAppForm((prev) => ({ ...prev, photo_url: dataUrl }));
       setPhotoStatus(

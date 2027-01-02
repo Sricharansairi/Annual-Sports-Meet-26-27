@@ -1,8 +1,9 @@
 /**
- * Client-side AI Portrait Processor:
- * 1. Runs in-browser AI background removal via `@imgly/background-removal` (free, zero API key)
- * 2. Composites the foreground subject cleanly centered onto a crisp WebP portrait
- * 3. Falls back smoothly to the compressed original portrait if offline or unavailable
+ * Non-blocking Client-side AI Portrait Processor:
+ * 1. Downscales input image to <= 512px FIRST so ONNX inference is ~10x faster
+ * 2. Runs `@imgly/background-removal` with the fast quantized `isnet_quint8` model
+ *    and yields to the UI thread (`setTimeout`) so typing & clicking stay responsive
+ * 3. Composites the cutout onto a crisp 600x600 transparent WebP portrait
  */
 async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -13,7 +14,35 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function resizeToSquareWebp(input: Blob | File, size = 720): Promise<string> {
+async function downscaleToBlob(file: File, maxDim = 512): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = url;
+    });
+
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    return await new Promise<Blob>((resolve) => {
+      canvas.toBlob((b) => resolve(b || file), 'image/jpeg', 0.9);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function resizeToSquareWebp(input: Blob | File, size = 600): Promise<string> {
   const url = URL.createObjectURL(input);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -29,7 +58,6 @@ async function resizeToSquareWebp(input: Blob | File, size = 720): Promise<strin
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
 
-    // Transparent canvas so PNG/WebP preserves clean cutout edges
     ctx.clearRect(0, 0, size, size);
 
     // Center-top cover fit so face & shoulders sit naturally inside the frame
@@ -51,19 +79,35 @@ export async function processAthletePortrait(
   options?: {
     removeBackground?: boolean;
     onProgress?: (status: string) => void;
+    onInstantPreview?: (dataUrl: string) => void;
   }
 ): Promise<{ dataUrl: string; bgRemoved: boolean }> {
+  // Show instant cropped preview immediately so the user sees feedback right away
+  try {
+    const quickPreview = await resizeToSquareWebp(file, 600);
+    options?.onInstantPreview?.(quickPreview);
+  } catch {
+    // ignore preview failure
+  }
+
   const shouldRemove = options?.removeBackground !== false;
 
   if (shouldRemove) {
     try {
-      options?.onProgress?.('Loading AI background remover...');
+      // Yield a frame so typing/UI stays responsive before loading WASM
+      await new Promise((r) => setTimeout(r, 40));
+
+      options?.onProgress?.('Optimizing photo for AI...');
+      const smallInput = await downscaleToBlob(file, 512);
+
+      options?.onProgress?.('Loading fast AI model...');
       const mod = await import('@imgly/background-removal');
       const removeBackground = mod.removeBackground;
 
       options?.onProgress?.('Removing background...');
-      const cutoutBlob = await removeBackground(file, {
-        output: { format: 'image/png', quality: 0.9 },
+      const cutoutBlob = await removeBackground(smallInput, {
+        model: 'isnet_quint8',
+        output: { format: 'image/png', quality: 0.88 },
         progress: (key: string, current: number, total: number) => {
           if (total > 0) {
             const pct = Math.min(100, Math.round((current / total) * 100));
@@ -77,7 +121,7 @@ export async function processAthletePortrait(
       });
 
       options?.onProgress?.('Framing portrait...');
-      const framedUrl = await resizeToSquareWebp(cutoutBlob, 720);
+      const framedUrl = await resizeToSquareWebp(cutoutBlob, 600);
       return { dataUrl: framedUrl, bgRemoved: true };
     } catch (err) {
       console.warn('AI background removal unavailable, falling back to cropped portrait:', err);
@@ -86,7 +130,7 @@ export async function processAthletePortrait(
 
   options?.onProgress?.('Optimizing photo...');
   try {
-    const resized = await resizeToSquareWebp(file, 720);
+    const resized = await resizeToSquareWebp(file, 600);
     return { dataUrl: resized, bgRemoved: false };
   } catch {
     const rawUrl = await blobToDataUrl(file);
