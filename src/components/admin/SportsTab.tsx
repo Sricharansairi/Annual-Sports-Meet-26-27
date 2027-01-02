@@ -12,9 +12,21 @@ import {
   X,
   Check,
   Download,
+  Eye,
+  RotateCcw,
+  Save,
 } from 'lucide-react';
 import GhostInput from '../GhostInput';
-import { makeId, upsertSport, deleteSport, updateTeam, updateSiteSettings } from '../../lib/store';
+import {
+  makeId,
+  upsertSport,
+  deleteSport,
+  updateTeam,
+  deleteTeam,
+  clearTeamSubmission,
+  adminSaveTeamDetails,
+  updateSiteSettings,
+} from '../../lib/store';
 import { exportStyledExcel } from '../../utils/excel';
 import { detectHighestPlayerNumber } from '../../utils/smartSuggestions';
 import { useDialog } from '../AppDialog';
@@ -27,6 +39,8 @@ import type {
   GenderCategory,
   SavedFormPreset,
   Sport,
+  Team,
+  Player,
   TeamStatus,
   TournamentFormat,
 } from '../../types';
@@ -106,6 +120,63 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
   );
   const [presetMsg, setPresetMsg] = useState('');
   const { confirm, prompt } = useDialog();
+
+  // Inline Team View / Edit Modal state inside Sport Registrations
+  const [editingTeam, setEditingTeam] = useState<Team | null>(null);
+  const [editingPlayers, setEditingPlayers] = useState<Player[]>([]);
+  const [savingTeam, setSavingTeam] = useState(false);
+
+  const openTeamEditor = (t: Team) => {
+    setEditingTeam(structuredClone(t));
+    setEditingPlayers(
+      structuredClone(data.players.filter((p) => p.team_id === t.id))
+    );
+  };
+
+  const handleSaveTeamEditor = async () => {
+    if (!editingTeam) return;
+    setSavingTeam(true);
+    try {
+      await adminSaveTeamDetails({ team: editingTeam, players: editingPlayers });
+      await onRefresh();
+      setEditingTeam(null);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not save team changes.');
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
+  const handleClearTeam = async (t: Team) => {
+    const ok = await confirm(
+      `Clear all submitted players & form responses for "${t.team_name}"? The team slot will remain.`,
+      { title: 'Clear Submission', confirmLabel: 'Clear', danger: true }
+    );
+    if (!ok) return;
+    try {
+      await clearTeamSubmission(t.id);
+      if (editingTeam?.id === t.id) setEditingTeam(null);
+      await onRefresh();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not clear submission.');
+    }
+  };
+
+  const handleDeleteTeam = async (t: Team) => {
+    const ok = await confirm(`Delete team "${t.team_name}" permanently?`, {
+      title: 'Delete Team',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteTeam(t.id);
+      if (editingTeam?.id === t.id) setEditingTeam(null);
+      await onRefresh();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not delete team.');
+    }
+  };
 
   const questions = form.form_schema || [];
   const sportTeams = editingId ? data.teams.filter((t) => t.sport_id === editingId) : [];
@@ -1091,7 +1162,11 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
                               {t.department} · {t.year}
                             </td>
                             <td className="px-3 py-2.5 text-slate-600">
-                              {t.captain_name} ({t.captain_phone})
+                              <div className="font-medium text-slate-800">{t.captain_name}</div>
+                              <div className="text-[11px] text-slate-500">{t.captain_email}</div>
+                              {t.captain_phone && (
+                                <div className="text-[11px] text-slate-400">{t.captain_phone}</div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-slate-600">
                               {t.is_submitted ? 'Final' : 'Pending'}
@@ -1100,20 +1175,46 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
                               {t.status}
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <div className="inline-flex gap-1">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openTeamEditor(t)}
+                                  title="View / Edit team details"
+                                  className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-900 hover:text-white"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => setTeamStatus(t.id, 'approved')}
+                                  title="Approve"
                                   className="rounded border border-slate-200 p-1 hover:bg-slate-900 hover:text-white"
                                 >
-                                  <Check className="h-3 w-3" />
+                                  <Check className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setTeamStatus(t.id, 'rejected')}
+                                  title="Reject"
                                   className="rounded border border-slate-200 p-1 hover:bg-red-600 hover:text-white"
                                 >
-                                  <X className="h-3 w-3" />
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleClearTeam(t)}
+                                  title="Clear submission"
+                                  className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-amber-50 hover:text-amber-700"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTeam(t)}
+                                  title="Delete team"
+                                  className="p-1 text-slate-400 hover:text-red-600"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             </td>
@@ -1337,6 +1438,279 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
         )}
       </div>
       </>
+      )}
+
+      {/* Team View & Edit Modal inside Sports → Registrations */}
+      {editingTeam && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
+          onClick={() => setEditingTeam(null)}
+        >
+          <div
+            className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Edit Team — {editingTeam.team_name}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Submitted by <span className="font-mono font-medium text-slate-800">{editingTeam.captain_email}</span>
+                  {editingTeam.submitted_at
+                    ? ` · ${new Date(editingTeam.submitted_at).toLocaleString()}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTeam(null)}
+                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-5 p-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Team Name</label>
+                  <input
+                    value={editingTeam.team_name}
+                    onChange={(e) => setEditingTeam({ ...editingTeam, team_name: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Department</label>
+                  <input
+                    value={editingTeam.department}
+                    onChange={(e) => setEditingTeam({ ...editingTeam, department: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Year</label>
+                  <input
+                    value={editingTeam.year}
+                    onChange={(e) => setEditingTeam({ ...editingTeam, year: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Captain Name</label>
+                  <input
+                    value={editingTeam.captain_name}
+                    onChange={(e) => setEditingTeam({ ...editingTeam, captain_name: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Captain Phone</label>
+                  <input
+                    value={editingTeam.captain_phone}
+                    onChange={(e) => setEditingTeam({ ...editingTeam, captain_phone: e.target.value })}
+                    className="input-field text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Status</label>
+                  <select
+                    value={editingTeam.status}
+                    onChange={(e) =>
+                      setEditingTeam({ ...editingTeam, status: e.target.value as TeamStatus })
+                    }
+                    className="input-field text-xs"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="disqualified">Eliminated</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editingTeam.is_submitted)}
+                  onChange={(e) =>
+                    setEditingTeam({ ...editingTeam, is_submitted: e.target.checked })
+                  }
+                />
+                Keep submission locked (uncheck to allow resubmission)
+              </label>
+
+              {/* Editable Players */}
+              <div className="space-y-2 border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-slate-800">
+                    Players ({editingPlayers.length})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingPlayers((prev) => [
+                        ...prev,
+                        {
+                          id: makeId('pl'),
+                          team_id: editingTeam.id,
+                          sport_id: editingTeam.sport_id,
+                          name: '',
+                          roll_no: '',
+                          department: editingTeam.department,
+                          year: editingTeam.year,
+                          phone: '',
+                          is_captain: prev.length === 0,
+                          is_substitute: false,
+                        },
+                      ])
+                    }
+                    className="btn-secondary py-1 px-2.5 text-[11px]"
+                  >
+                    <Plus className="h-3 w-3" /> Add Player
+                  </button>
+                </div>
+                {editingPlayers.map((p, idx) => (
+                  <div key={p.id} className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                    <input
+                      value={p.name}
+                      onChange={(e) =>
+                        setEditingPlayers((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                        )
+                      }
+                      placeholder="Player name"
+                      className="input-field py-1.5 text-xs sm:col-span-5"
+                    />
+                    <input
+                      value={p.roll_no}
+                      onChange={(e) =>
+                        setEditingPlayers((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, roll_no: e.target.value } : row))
+                        )
+                      }
+                      placeholder="Roll No"
+                      className="input-field py-1.5 text-xs uppercase sm:col-span-3"
+                    />
+                    <input
+                      value={p.phone}
+                      onChange={(e) =>
+                        setEditingPlayers((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, phone: e.target.value } : row))
+                        )
+                      }
+                      placeholder="Phone"
+                      className="input-field py-1.5 text-xs sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlayers((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="flex justify-center text-slate-400 hover:text-red-600 sm:col-span-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Editable Custom Form Responses (including sub_fields) */}
+              {questions.filter((q) => q.type !== 'section').length > 0 && (
+                <div className="space-y-3 border-t border-slate-100 pt-4">
+                  <h4 className="text-xs font-semibold text-slate-800">Form Responses</h4>
+                  {questions
+                    .filter((q) => q.type !== 'section')
+                    .map((q) => {
+                      if (q.sub_fields && q.sub_fields.length > 0) {
+                        return (
+                          <div key={q.id} className="space-y-1.5">
+                            <label className="block text-[11px] font-medium text-slate-500">
+                              {q.label}
+                            </label>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                              {q.sub_fields.map((sf) => {
+                                const key = `${q.id}__${sf.id}`;
+                                const val = editingTeam.form_responses?.[key];
+                                const str = Array.isArray(val) ? val.join(', ') : val || '';
+                                return (
+                                  <input
+                                    key={sf.id}
+                                    value={str}
+                                    placeholder={sf.label}
+                                    onChange={(e) =>
+                                      setEditingTeam({
+                                        ...editingTeam,
+                                        form_responses: {
+                                          ...(editingTeam.form_responses || {}),
+                                          [key]: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    className="input-field py-1.5 text-xs"
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+                      const val = editingTeam.form_responses?.[q.id];
+                      const str = Array.isArray(val) ? val.join(', ') : val || '';
+                      return (
+                        <div key={q.id}>
+                          <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                            {q.label}
+                          </label>
+                          <input
+                            value={str}
+                            onChange={(e) =>
+                              setEditingTeam({
+                                ...editingTeam,
+                                form_responses: {
+                                  ...(editingTeam.form_responses || {}),
+                                  [q.id]: e.target.value,
+                                },
+                              })
+                            }
+                            className="input-field py-1.5 text-xs"
+                          />
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleClearTeam(editingTeam)}
+                    className="btn-secondary py-1.5 px-3 text-xs text-amber-700"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Clear Submission
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTeam(editingTeam)}
+                    className="btn-secondary py-1.5 px-3 text-xs text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete Team
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveTeamEditor}
+                  disabled={savingTeam}
+                  className="btn-primary py-1.5 px-4 text-xs"
+                >
+                  <Save className="h-3.5 w-3.5" /> {savingTeam ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
