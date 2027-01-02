@@ -105,9 +105,17 @@ export default function AthletePortraitFrame({
 
       {/* Clipped Portrait Interior */}
       <div className="relative h-[82%] w-[82%] overflow-hidden rounded-[22px]">
-        {jersey && !src && (
-          <span className="pointer-events-none absolute right-2 top-1 select-none text-5xl font-black leading-none text-slate-900/[0.06]">
-            {jersey}
+        {jersey && (
+          <span
+            className={`absolute right-2 top-2 z-20 inline-flex items-center justify-center rounded-lg bg-[#1d74b8] font-bold tracking-tight text-white shadow-md ${
+              size === 'sm'
+                ? 'px-1.5 py-0.5 text-[10px]'
+                : size === 'lg'
+                ? 'px-3 py-1 text-base'
+                : 'px-2.5 py-0.5 text-xs'
+            }`}
+          >
+            #{jersey}
           </span>
         )}
         {src ? (
