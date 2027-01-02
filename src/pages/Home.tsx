@@ -217,12 +217,32 @@ export default function Home({ photos, news = [] }: HomeProps) {
                 className="group relative flex h-72 w-[82vw] shrink-0 flex-col justify-end overflow-hidden rounded-2xl border border-white/90 bg-white shadow-lg transition-shadow hover:shadow-2xl sm:h-80 sm:w-[32rem] md:h-[26rem] md:w-[40rem]"
               >
                 {slide.url ? (
-                  <img
-                    src={slide.url}
-                    alt={slide.caption || `Sports Meet Photo ${idx + 1}`}
-                    draggable={false}
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
+                  <>
+                    {slide.fit === 'contain' && (
+                      <img
+                        src={slide.url}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl opacity-55"
+                      />
+                    )}
+                    <img
+                      src={slide.url}
+                      alt={slide.caption || `Sports Meet Photo ${idx + 1}`}
+                      draggable={false}
+                      style={slide.rotate ? { transform: `rotate(${slide.rotate}deg)` } : undefined}
+                      className={`absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-[1.03] ${
+                        slide.fit === 'contain' ? 'object-contain' : 'object-cover'
+                      } ${
+                        slide.pos === 'bottom'
+                          ? 'object-bottom'
+                          : slide.pos === 'center'
+                          ? 'object-center'
+                          : 'object-top'
+                      }`}
+                    />
+                  </>
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50 text-slate-400">
                     <Trophy className="h-10 w-10 text-slate-300" />

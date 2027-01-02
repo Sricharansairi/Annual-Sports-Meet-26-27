@@ -1,7 +1,20 @@
 import { useState, useRef } from 'react';
-import { Upload, Plus, Trash2, ArrowLeft, ArrowRight, Image as ImageIcon, Save } from 'lucide-react';
+import {
+  Upload,
+  Plus,
+  Trash2,
+  ArrowLeft,
+  ArrowRight,
+  Image as ImageIcon,
+  Save,
+  Sparkles,
+  RotateCw,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
 import { makeId, updateSiteSettings } from '../../lib/store';
 import { uploadMediaImage } from '../../lib/storage';
+import { enhanceGalleryImage } from '../../lib/imageEnhance';
 import type { AppDataState, GalleryPhoto } from '../../types';
 
 interface GalleryTabProps {
@@ -30,10 +43,57 @@ export default function GalleryTab({ data, onRefresh }: GalleryTabProps) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>(initial);
   const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [enhancingId, setEnhancingId] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetId = useRef<string | null>(null);
+
+  const handleEnhance = async (photo: GalleryPhoto) => {
+    if (!photo.url) return;
+    setError('');
+    setMsg('');
+    setEnhancingId(photo.id);
+    try {
+      const enhancedUrl = await enhanceGalleryImage(photo.url);
+      setPhotos((prev) =>
+        prev.map((p) => (p.id === photo.id ? { ...p, url: enhancedUrl, enhanced: true } : p))
+      );
+      setMsg('Photo upscaled & sharpened! Click "Save Gallery" to publish.');
+    } catch (err: any) {
+      setError(err?.message || 'Could not enhance this image.');
+    } finally {
+      setEnhancingId(null);
+    }
+  };
+
+  const rotatePhoto = (id: string) => {
+    setPhotos((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const nextDeg = (((p.rotate || 0) + 90) % 360) as 0 | 90 | 180 | 270;
+        return { ...p, rotate: nextDeg };
+      })
+    );
+  };
+
+  const toggleFit = (id: string) => {
+    setPhotos((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, fit: p.fit === 'contain' ? 'cover' : 'contain' } : p
+      )
+    );
+  };
+
+  const cyclePos = (id: string) => {
+    setPhotos((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const nextPos = p.pos === 'top' ? 'center' : p.pos === 'center' ? 'bottom' : 'top';
+        return { ...p, pos: nextPos };
+      })
+    );
+  };
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -242,13 +302,32 @@ export default function GalleryTab({ data, onRefresh }: GalleryTabProps) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {photos.map((photo, idx) => (
           <div key={photo.id} className="panel overflow-hidden flex flex-col justify-between">
-            <div className="relative h-44 bg-slate-50">
+            <div className="relative h-44 overflow-hidden bg-slate-100">
               {photo.url ? (
-                <img
-                  src={photo.url}
-                  alt={photo.caption || `Photo ${idx + 1}`}
-                  className="h-full w-full object-cover"
-                />
+                <>
+                  {photo.fit === 'contain' && (
+                    <img
+                      src={photo.url}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 h-full w-full scale-110 object-cover blur-md opacity-60"
+                    />
+                  )}
+                  <img
+                    src={photo.url}
+                    alt={photo.caption || `Photo ${idx + 1}`}
+                    style={photo.rotate ? { transform: `rotate(${photo.rotate}deg)` } : undefined}
+                    className={`relative h-full w-full transition-transform ${
+                      photo.fit === 'contain' ? 'object-contain' : 'object-cover'
+                    } ${
+                      photo.pos === 'top'
+                        ? 'object-top'
+                        : photo.pos === 'bottom'
+                        ? 'object-bottom'
+                        : 'object-center'
+                    }`}
+                  />
+                </>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-1 text-slate-400">
                   <ImageIcon className="h-6 w-6" />
@@ -293,6 +372,60 @@ export default function GalleryTab({ data, onRefresh }: GalleryTabProps) {
                 placeholder="Subtitle (optional)"
                 className="input-field py-1.5 text-xs"
               />
+
+              {/* Orientation, Framing & AI Enhance Toolbar */}
+              {photo.url && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={enhancingId === photo.id}
+                    onClick={() => handleEnhance(photo)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-900 px-2 py-1 text-[10px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    title="Upscale, sharpen & lift clarity"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {enhancingId === photo.id
+                      ? 'Enhancing...'
+                      : photo.enhanced
+                      ? 'Enhanced'
+                      : 'Enhance'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFit(photo.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-slate-900"
+                    title="Switch between Full Fit (for portrait photos) and Fill"
+                  >
+                    {photo.fit === 'contain' ? (
+                      <>
+                        <Maximize2 className="h-3 w-3" /> Fit Full
+                      </>
+                    ) : (
+                      <>
+                        <Minimize2 className="h-3 w-3" /> Fill
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => rotatePhoto(photo.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-slate-900"
+                    title="Rotate 90°"
+                  >
+                    <RotateCw className="h-3 w-3" /> {photo.rotate || 0}°
+                  </button>
+                  {photo.fit !== 'contain' && (
+                    <button
+                      type="button"
+                      onClick={() => cyclePos(photo.id)}
+                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium capitalize text-slate-700 hover:border-slate-900"
+                      title="Crop focus (top for faces)"
+                    >
+                      Focus: {photo.pos || 'top'}
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between border-t border-slate-100 pt-2">
                 <div className="flex items-center gap-1">

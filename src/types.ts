@@ -137,6 +137,10 @@ export interface GalleryPhoto {
   url: string;
   caption?: string;
   subtitle?: string;
+  fit?: 'cover' | 'contain';
+  pos?: 'top' | 'center' | 'bottom';
+  rotate?: 0 | 90 | 180 | 270;
+  enhanced?: boolean;
 }
 
 export interface CustomPool {
