@@ -281,24 +281,93 @@ export async function askUniversalAI(
   const reviewChunks = await loadReviewRagChunks();
   const retrievedKnowledge = retrieveKnowledgeChunks(question, data, reviewChunks);
 
+  const allDepartments =
+    data.settings.custom_departments && data.settings.custom_departments.length > 0
+      ? Array.from(new Set(data.settings.custom_departments))
+      : Array.from(new Set(data.teams.map((t) => t.department)));
+  const allYears =
+    data.settings.custom_years && data.settings.custom_years.length > 0
+      ? Array.from(new Set(data.settings.custom_years))
+      : Array.from(new Set(data.teams.map((t) => t.year)));
+
+  const teamsByDepartment: Record<string, { total: number; sports: string[] }> = {};
+  for (const dept of allDepartments) {
+    const deptTeams = data.teams.filter(
+      (t) => t.department === dept && t.status !== 'rejected'
+    );
+    teamsByDepartment[dept] = {
+      total: deptTeams.length,
+      sports: Array.from(new Set(deptTeams.map((t) => sportName(t.sport_id)).filter(Boolean))),
+    };
+  }
+
+  const teamsByYear: Record<string, number> = {};
+  for (const yr of allYears) {
+    teamsByYear[yr] = data.teams.filter((t) => t.year === yr && t.status !== 'rejected').length;
+  }
+
   const compactContext = {
+    sitePagesAndOptions: {
+      publicPages: [
+        { path: '/', name: 'Home', description: 'Photo gallery slider, event title, latest announcements/schedules/results.' },
+        { path: '/players', name: 'Players', description: 'Athlete profiles, department/sport/year filters, Apply as Player form.' },
+        { path: '/achievements', name: 'Achievements', description: 'Past champions, department trophy tally (Lakshya 2026).' },
+        { path: '/review', name: 'Sports Review 25-26', description: 'Interactive 38-page flipbook magazine of Lakshya 2025–2026.' },
+        { path: '/about', name: 'About Us', description: 'Information about Sri Indu Institute of Engineering & Technology sports meet.' },
+        { path: '/contact', name: 'Contact Us', description: 'Contact details for coordinators and organizers.' },
+        { path: '/login', name: 'Login / Captain Registration Portal', description: 'Google sign-in → Step 1: Select Department → Step 2: Select Year → Step 3: Select Sport & submit team form.' },
+      ],
+      adminTabs: ['Overview', 'Sports', 'Teams & Excel', 'Matchmaking', 'Scores', 'News', 'Notes & AI Knowledge', 'Players', 'Gallery', 'Roles', 'Settings & AI'],
+    },
+    settings: {
+      eventTitle: data.settings.event_title,
+      subtitle: data.settings.subtitle,
+      announcement: data.settings.announcement,
+      globalRegistrationEnabled: data.settings.registration_enabled,
+      departments: allDepartments,
+      years: allYears,
+    },
     summary: {
       totalSports: data.sports.length,
-      totalTeams: data.teams.length,
+      publishedSports: data.sports.filter((s) => s.is_published).length,
+      openRegistrationSports: data.sports.filter((s) => s.registration_open).length,
+      totalTeamsOpted: data.teams.filter((t) => t.status !== 'rejected').length,
+      totalTeamsAll: data.teams.length,
       approvedTeams: data.teams.filter((t) => t.status === 'approved').length,
       pendingTeams: data.teams.filter((t) => t.status === 'pending').length,
+      rejectedTeams: data.teams.filter((t) => t.status === 'rejected').length,
+      submittedTeams: data.teams.filter((t) => t.is_submitted).length,
       totalPlayers: data.players.length,
       totalMatches: data.matches.length,
+      liveMatches: data.matches.filter((m) => m.status === 'live').length,
       completedMatches: data.matches.filter((m) => m.status === 'completed').length,
+      publishedNewsCount: (data.news || []).filter((n) => n.is_published).length,
+      teamsByDepartment,
+      teamsByYear,
     },
-    sports: data.sports.map((s) => ({
-      name: s.name,
-      category: s.gender_category,
-      players: `${s.min_players}-${s.max_players} (+${s.max_substitutes} sub)`,
-      format: s.format,
-      open: s.registration_open,
-      venue: s.venue,
-    })),
+    sports: data.sports.map((s) => {
+      const sportTeams = data.teams.filter((t) => t.sport_id === s.id);
+      const optedCount = sportTeams.filter((t) => t.status !== 'rejected').length;
+      return {
+        name: s.name,
+        category: s.gender_category,
+        players: `${s.min_players}-${s.max_players} (+${s.max_substitutes} sub)`,
+        maxTeams: s.max_teams ?? 'Unlimited',
+        teamsOpted: optedCount,
+        approvedTeams: sportTeams.filter((t) => t.status === 'approved').length,
+        pendingTeams: sportTeams.filter((t) => t.status === 'pending').length,
+        rejectedTeams: sportTeams.filter((t) => t.status === 'rejected').length,
+        spotsRemaining: s.max_teams !== null ? Math.max(0, s.max_teams - optedCount) : 'Unlimited',
+        optedTeamNames: sportTeams.filter((t) => t.status !== 'rejected').map((t) => `${t.team_name} (${t.department} ${t.year})`),
+        format: s.format,
+        points: { win: s.points_win, draw: s.points_draw, loss: s.points_loss },
+        scoreLabel: s.score_label,
+        isPublished: s.is_published,
+        registrationOpen: s.registration_open,
+        venue: s.venue,
+        rules: s.rules,
+      };
+    }),
     teams: data.teams.map((t) => ({
       name: t.team_name,
       sport: sportName(t.sport_id),
@@ -308,35 +377,49 @@ export async function askUniversalAI(
       phone: t.captain_phone,
       email: t.captain_email,
       status: t.status,
-      bonus: t.bonus_marks,
+      isSubmitted: Boolean(t.is_submitted),
+      playerCount: data.players.filter((p) => p.team_id === t.id).length,
+      bonusMarks: t.bonus_marks,
+      notes: t.notes,
     })),
-    topStandings: standings.slice(0, 25).map((s) => ({
+    standings: standings.map((s) => ({
       rank: s.rank,
       sport: s.sport_name,
       team: s.team_name,
       dept: s.department,
+      year: s.year,
+      played: s.played,
       won: s.won,
+      drawn: s.drawn,
       lost: s.lost,
+      diff: s.diff,
+      bonusMarks: s.bonus_marks,
       points: s.points,
     })),
-    matches: data.matches.slice(0, 60).map((m) => ({
+    matches: data.matches.map((m) => ({
       match: `M${m.match_number}`,
       sport: sportName(m.sport_id),
+      round: m.round_number,
+      group: m.group_name || null,
       a: teamName(m.team_a_id),
       b: m.is_bye ? 'BYE' : teamName(m.team_b_id),
-      score: m.status === 'completed' ? `${m.score_a ?? 0}-${m.score_b ?? 0}` : '-',
+      score: m.status === 'completed' || m.status === 'live' ? `${m.score_a ?? 0}-${m.score_b ?? 0}` : '-',
       winner: m.winner_id ? teamName(m.winner_id) : null,
       status: m.status,
+      isLocked: m.is_locked,
       venue: m.venue,
     })),
-    players: data.players.slice(0, 120).map((p) => ({
+    players: data.players.map((p) => ({
       name: p.name,
       roll: p.roll_no,
       team: teamName(p.team_id),
       sport: sportName(p.sport_id),
       dept: p.department,
+      year: p.year,
+      isCaptain: p.is_captain,
+      isSubstitute: p.is_substitute,
     })),
-    adminNotes: (data.adminNotes || []).slice(0, 30).map((n) => ({
+    adminNotes: (data.adminNotes || []).map((n) => ({
       content: n.content,
       by: n.author_name,
       email: n.author_email,
@@ -344,12 +427,16 @@ export async function askUniversalAI(
       pinned: n.is_pinned,
     })),
     knowledgeBase: retrievedKnowledge,
-    news: (data.news || []).slice(0, 20).map((n) => ({
+    news: (data.news || []).map((n) => ({
       title: n.title,
       body: n.body,
       category: n.category,
       published: n.is_published,
       by: n.author_name,
+      date: n.meta?.date || n.created_at,
+      venue: n.meta?.venue || null,
+      sport: n.meta?.sport || null,
+      winner: n.meta?.winner || null,
     })),
   };
 

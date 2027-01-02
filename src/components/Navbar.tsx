@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LogIn, LogOut, ShieldCheck, Menu, X } from 'lucide-react';
+import { LogIn, LogOut, ShieldCheck, Menu, X, ClipboardList } from 'lucide-react';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -91,6 +91,21 @@ export default function Navbar({ isLoggedIn = false, onLogout }: NavbarProps) {
 
           {/* Auth Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {isLoggedIn && (
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm transition-colors sm:gap-2 sm:px-5 sm:py-2 sm:text-sm ${
+                  pathname.startsWith('/login')
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="hidden sm:inline">Register Team</span>
+                <span className="sm:hidden">Register</span>
+              </Link>
+            )}
             {isLoggedIn ? (
               <button
                 type="button"
@@ -152,6 +167,15 @@ export default function Navbar({ isLoggedIn = false, onLogout }: NavbarProps) {
                   </Link>
                 );
               })}
+              {isLoggedIn && (
+                <Link
+                  to="/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="col-span-2 rounded-xl bg-slate-900 px-3.5 py-2.5 text-center text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  Register Team
+                </Link>
+              )}
             </div>
           </div>
         )}
