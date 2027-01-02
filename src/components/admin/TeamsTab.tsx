@@ -530,7 +530,10 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
                   <td className="px-4 py-3 text-slate-600">{t.department} · {t.year}</td>
                   <td className="px-4 py-3 text-slate-600">
                     <div>{t.captain_name}</div>
-                    <div className="text-[11px] text-slate-400">{t.captain_phone}</div>
+                    <div className="text-[11px] text-slate-500">{t.captain_email}</div>
+                    {t.captain_phone && (
+                      <div className="text-[11px] text-slate-400">{t.captain_phone}</div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <input
@@ -629,6 +632,12 @@ export default function TeamsTab({ data, onRefresh }: TeamsTabProps) {
                   </h3>
                   <p className="text-xs text-slate-500">
                     {sport?.name || 'Sport'} · {editingTeam.is_submitted ? 'Submitted (Final)' : 'Not submitted yet'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                    Submitted by: <span className="font-mono">{editingTeam.captain_email}</span>
+                    {editingTeam.submitted_at
+                      ? ` · ${new Date(editingTeam.submitted_at).toLocaleString()}`
+                      : ''}
                   </p>
                 </div>
                 <button

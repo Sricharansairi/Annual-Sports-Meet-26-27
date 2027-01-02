@@ -562,6 +562,102 @@ DROP POLICY IF EXISTS "admin_delete_media" ON storage.objects;
 CREATE POLICY "admin_delete_media" ON storage.objects
   FOR DELETE USING (bucket_id = 'media' AND public.is_admin());
 
+-- 13c. Gmail User Department + Year + Sport Final Submission RPC (prevents resubmission!)
+CREATE OR REPLACE FUNCTION public.submit_dept_sport_registration(
+  p_sport_id uuid,
+  p_department text,
+  p_year text,
+  p_team_name text,
+  p_captain_name text,
+  p_captain_email text,
+  p_captain_phone text,
+  p_players jsonb,
+  p_form_responses jsonb
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_email text;
+  v_team_id uuid;
+  v_existing public.teams%ROWTYPE;
+  v_player jsonb;
+BEGIN
+  v_email := lower(coalesce(nullif(auth.jwt() ->> 'email', ''), nullif(trim(p_captain_email), '')));
+  IF v_email IS NULL OR v_email = '' THEN
+    RAISE EXCEPTION 'Please sign in with Google before submitting.';
+  END IF;
+
+  -- Check if already submitted for this Sport + Department + Year (NO resubmission!)
+  SELECT * INTO v_existing
+  FROM public.teams
+  WHERE sport_id = p_sport_id
+    AND lower(department) = lower(trim(p_department))
+    AND lower(year) = lower(trim(p_year))
+  LIMIT 1
+  FOR UPDATE;
+
+  IF FOUND AND v_existing.is_submitted THEN
+    RAISE EXCEPTION 'A submission for % (% Year) has already been locked.', trim(p_department), trim(p_year);
+  END IF;
+
+  IF FOUND THEN
+    UPDATE public.teams
+    SET
+      team_name = coalesce(nullif(trim(p_team_name), ''), team_name),
+      captain_name = coalesce(nullif(trim(p_captain_name), ''), captain_name),
+      captain_email = v_email,
+      captain_phone = coalesce(nullif(trim(p_captain_phone), ''), captain_phone),
+      is_submitted = true,
+      submitted_at = now(),
+      form_responses = coalesce(p_form_responses, '{}'::jsonb),
+      updated_at = now()
+    WHERE id = v_existing.id
+    RETURNING id INTO v_team_id;
+  ELSE
+    INSERT INTO public.teams (
+      sport_id, team_name, department, year, captain_name, captain_email, captain_phone,
+      status, is_submitted, submitted_at, form_responses
+    ) VALUES (
+      p_sport_id,
+      coalesce(nullif(trim(p_team_name), ''), trim(p_department) || ' (' || trim(p_year) || ')'),
+      trim(p_department),
+      trim(p_year),
+      coalesce(nullif(trim(p_captain_name), ''), v_email),
+      v_email,
+      coalesce(trim(p_captain_phone), ''),
+      'pending',
+      true,
+      now(),
+      coalesce(p_form_responses, '{}'::jsonb)
+    )
+    RETURNING id INTO v_team_id;
+  END IF;
+
+  IF jsonb_array_length(coalesce(p_players, '[]'::jsonb)) > 0 THEN
+    DELETE FROM public.players WHERE team_id = v_team_id;
+    FOR v_player IN SELECT * FROM jsonb_array_elements(p_players) LOOP
+      INSERT INTO public.players (
+        team_id, sport_id, name, roll_no, department, year, phone, is_captain, is_substitute
+      ) VALUES (
+        v_team_id,
+        p_sport_id,
+        trim(v_player ->> 'name'),
+        upper(trim(v_player ->> 'roll_no')),
+        trim(p_department),
+        trim(p_year),
+        coalesce(trim(v_player ->> 'phone'), ''),
+        coalesce((v_player ->> 'is_captain')::boolean, false),
+        false
+      );
+    END LOOP;
+  END IF;
+
+  RETURN v_team_id;
+END;
+$$;
+
 -- Force Supabase PostgREST to reload schema cache immediately
 NOTIFY pgrst, 'reload schema';
 

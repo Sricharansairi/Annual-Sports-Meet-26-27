@@ -817,3 +817,92 @@ export async function adminSaveTeamDetails(params: {
   ];
   saveLocalState(state);
 }
+
+export async function submitDeptSportRegistration(params: {
+  sport_id: string;
+  department: string;
+  year: string;
+  team_name: string;
+  captain_name: string;
+  captain_email: string;
+  captain_phone: string;
+  players: Array<{
+    name: string;
+    roll_no: string;
+    phone: string;
+    is_captain: boolean;
+  }>;
+  form_responses: Record<string, string | string[]>;
+}): Promise<string> {
+  if (useRemoteSupabase() && supabase) {
+    const { data, error } = await supabase.rpc('submit_dept_sport_registration', {
+      p_sport_id: params.sport_id,
+      p_department: params.department.trim(),
+      p_year: params.year.trim(),
+      p_team_name: params.team_name.trim(),
+      p_captain_name: params.captain_name.trim(),
+      p_captain_email: params.captain_email.trim().toLowerCase(),
+      p_captain_phone: params.captain_phone.trim(),
+      p_players: params.players,
+      p_form_responses: params.form_responses,
+    });
+    if (error) throw error;
+    return data as string;
+  }
+
+  const state = loadLocalState();
+  const existing = state.teams.find(
+    (t) =>
+      t.sport_id === params.sport_id &&
+      t.department.toLowerCase() === params.department.trim().toLowerCase() &&
+      t.year.toLowerCase() === params.year.trim().toLowerCase()
+  );
+  if (existing?.is_submitted) {
+    throw new Error(`A submission for ${params.department} (${params.year} Year) has already been locked.`);
+  }
+
+  const now = new Date().toISOString();
+  const teamId = existing?.id || makeId('team');
+  const savedTeam: Team = {
+    id: teamId,
+    sport_id: params.sport_id,
+    team_name: params.team_name.trim() || `${params.department} (${params.year})`,
+    department: params.department.trim(),
+    year: params.year.trim(),
+    captain_name: params.captain_name.trim() || params.captain_email,
+    captain_email: params.captain_email.trim().toLowerCase(),
+    captain_phone: params.captain_phone.trim(),
+    status: existing?.status || 'pending',
+    bonus_marks: existing?.bonus_marks || 0,
+    notes: existing?.notes || '',
+    is_submitted: true,
+    submitted_at: now,
+    form_responses: params.form_responses,
+    created_at: existing?.created_at || now,
+  };
+
+  if (existing) {
+    state.teams = state.teams.map((t) => (t.id === teamId ? savedTeam : t));
+  } else {
+    state.teams.unshift(savedTeam);
+  }
+
+  state.players = [
+    ...state.players.filter((p) => p.team_id !== teamId),
+    ...params.players.map((p) => ({
+      id: makeId('pl'),
+      team_id: teamId,
+      sport_id: params.sport_id,
+      name: p.name.trim(),
+      roll_no: p.roll_no.trim().toUpperCase(),
+      department: params.department.trim(),
+      year: params.year.trim(),
+      phone: p.phone.trim(),
+      is_captain: p.is_captain,
+      is_substitute: false,
+    })),
+  ];
+
+  saveLocalState(state);
+  return teamId;
+}
