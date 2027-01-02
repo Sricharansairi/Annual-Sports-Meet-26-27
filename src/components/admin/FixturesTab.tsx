@@ -296,6 +296,8 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
       await onRefresh();
       setDraft(null);
       setMsg(`Draw saved and locked for ${sport.name}.`);
+    } catch (err: any) {
+      setMsg(err?.message || 'Could not lock draw. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -304,12 +306,16 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
   const handleUnlock = async () => {
     if (!sport) return;
     if (!(await confirm(`Unlock the draw for ${sport.name}?`, { title: 'Unlock Draw', confirmLabel: 'Unlock' }))) return;
-    await replaceMatchesForSport(
-      sport.id,
-      existingMatches.map((m) => ({ ...m, is_locked: false }))
-    );
-    await onRefresh();
-    setMsg(`Draw unlocked for ${sport.name}.`);
+    try {
+      await replaceMatchesForSport(
+        sport.id,
+        existingMatches.map((m) => ({ ...m, is_locked: false }))
+      );
+      await onRefresh();
+      setMsg(`Draw unlocked for ${sport.name}.`);
+    } catch (err: any) {
+      setMsg(err?.message || 'Could not unlock draw. Please try again.');
+    }
   };
 
   // LEVEL 1: YEAR PLAYCARDS + CUSTOM POOLS
@@ -675,8 +681,12 @@ export default function FixturesTab({ data, onRefresh }: FixturesTabProps) {
                   <button
                     type="button"
                     onClick={async () => {
-                      await updateTeam(t.id, { status: elim ? 'approved' : 'disqualified' });
-                      await onRefresh();
+                      try {
+                        await updateTeam(t.id, { status: elim ? 'approved' : 'disqualified' });
+                        await onRefresh();
+                      } catch (err: any) {
+                        setMsg(err?.message || 'Could not update team status.');
+                      }
                     }}
                     className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
                       isSelected

@@ -59,6 +59,8 @@ export default function EvaluationsTab({ data, onRefresh }: EvaluationsTabProps)
       await updateTeam(teamId, { bonus_marks: Number(bonus) || 0, notes });
       await onRefresh();
       setSavedMsg('Team evaluation score saved.');
+    } catch (err: any) {
+      setSavedMsg(err?.message || 'Could not save team score. Please retry.');
     } finally {
       setSavingId(null);
     }
@@ -92,6 +94,8 @@ export default function EvaluationsTab({ data, onRefresh }: EvaluationsTabProps)
       }
       await onRefresh();
       setSavedMsg('Match score saved & leaderboard updated.');
+    } catch (err: any) {
+      setSavedMsg(err?.message || 'Could not save match score. Please retry.');
     } finally {
       setSavingId(null);
     }

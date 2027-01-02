@@ -509,19 +509,31 @@ export default function SportsTab({ data, onRefresh }: SportsTabProps) {
 
   const handleDelete = async (sport: Sport) => {
     if (!(await confirm(`Delete "${sport.name}" and all its teams/matches?`, { title: 'Delete Sport', confirmLabel: 'Delete', danger: true }))) return;
-    await deleteSport(sport.id);
-    if (editingId === sport.id) setShowPanel(false);
-    await onRefresh();
+    try {
+      await deleteSport(sport.id);
+      if (editingId === sport.id) setShowPanel(false);
+      await onRefresh();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not delete sport.');
+    }
   };
 
   const togglePublish = async (sport: Sport) => {
-    await upsertSport({ ...sport, is_published: !sport.is_published });
-    await onRefresh();
+    try {
+      await upsertSport({ ...sport, is_published: !sport.is_published });
+      await onRefresh();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not update publish status.');
+    }
   };
 
   const toggleOpen = async (sport: Sport) => {
-    await upsertSport({ ...sport, registration_open: !sport.registration_open });
-    await onRefresh();
+    try {
+      await upsertSport({ ...sport, registration_open: !sport.registration_open });
+      await onRefresh();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Could not update registration status.');
+    }
   };
 
   const setTeamStatus = async (teamId: string, status: TeamStatus) => {
