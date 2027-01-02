@@ -562,6 +562,9 @@ DROP POLICY IF EXISTS "admin_delete_media" ON storage.objects;
 CREATE POLICY "admin_delete_media" ON storage.objects
   FOR DELETE USING (bucket_id = 'media' AND public.is_admin());
 
+-- Force Supabase PostgREST to reload schema cache immediately
+NOTIFY pgrst, 'reload schema';
+
 -- 21. Custom Roles, Visitor Tracking, Player Applications & Notifications
 CREATE TABLE IF NOT EXISTS public.roles (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -592,6 +595,7 @@ CREATE TABLE IF NOT EXISTS public.player_applications (
   sport_name text NOT NULL,
   phone text DEFAULT '',
   bio text DEFAULT '',
+  photo_url text DEFAULT '',
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'needs_info')),
   admin_note text DEFAULT '',
   reviewed_by text DEFAULT '',
@@ -625,6 +629,8 @@ CREATE POLICY "public_insert_applications" ON public.player_applications FOR INS
 
 DROP POLICY IF EXISTS "admin_all_applications" ON public.player_applications;
 CREATE POLICY "admin_all_applications" ON public.player_applications FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+ALTER TABLE public.player_applications ADD COLUMN IF NOT EXISTS photo_url text DEFAULT '';
 
 DROP POLICY IF EXISTS "user_read_own_notifications" ON public.notifications;
 CREATE POLICY "user_read_own_notifications" ON public.notifications FOR SELECT
