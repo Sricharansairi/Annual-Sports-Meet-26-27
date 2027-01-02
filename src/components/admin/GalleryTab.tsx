@@ -12,10 +12,12 @@ import {
   Undo2,
   Redo2,
   Move,
+  RectangleHorizontal,
+  Download,
 } from 'lucide-react';
 import { makeId, updateSiteSettings } from '../../lib/store';
 import { uploadMediaImage } from '../../lib/storage';
-import { enhanceGalleryImage } from '../../lib/imageEnhance';
+import { convertPortraitToLandscape, enhanceGalleryImage } from '../../lib/imageEnhance';
 import type { AppDataState, GalleryPhoto } from '../../types';
 
 interface GalleryTabProps {
@@ -90,6 +92,47 @@ export default function GalleryTab({ data, onRefresh }: GalleryTabProps) {
     } finally {
       setEnhancingId(null);
     }
+  };
+
+  const handleToLandscape = async (photo: GalleryPhoto) => {
+    if (!photo.url) return;
+    setError('');
+    setMsg('');
+    setEnhancingId(photo.id);
+    try {
+      const wideUrl = await convertPortraitToLandscape(photo.url, 1600, 1000);
+      setHistoryMap((prev) => {
+        const cur = prev[photo.id] || { stack: [photo.url], idx: 0 };
+        const trimmed = cur.stack.slice(0, cur.idx + 1);
+        return {
+          ...prev,
+          [photo.id]: { stack: [...trimmed, wideUrl], idx: trimmed.length },
+        };
+      });
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.id === photo.id
+            ? { ...p, url: wideUrl, zoom: 1, panX: 50, panY: 50, rotate: 0 }
+            : p
+        )
+      );
+      setMsg('Converted to 16:10 Landscape with blurred edges! Use Undo / Redo to compare.');
+    } catch (err: any) {
+      setError(err?.message || 'Could not convert image to landscape.');
+    } finally {
+      setEnhancingId(null);
+    }
+  };
+
+  const handleDownloadForAIExpand = (photo: GalleryPhoto, idx: number) => {
+    if (!photo.url) return;
+    const a = document.createElement('a');
+    a.href = photo.url;
+    a.download = `${(photo.caption || `photo-${idx + 1}`).replace(/\s+/g, '_')}.webp`;
+    a.click();
+    setMsg(
+      'Image downloaded! Open it in Canva Magic Expand or Adobe Firefly to AI-outpaint left/right edges, then click Replace.'
+    );
   };
 
   const handleUndo = (id: string) => {
@@ -464,6 +507,27 @@ export default function GalleryTab({ data, onRefresh }: GalleryTabProps) {
                         title="Redo enhance"
                       >
                         <Redo2 className="h-3 w-3" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={enhancingId === photo.id}
+                        onClick={() => handleToLandscape(photo)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-800 hover:border-slate-900 disabled:opacity-50"
+                        title="Convert portrait to 16:10 landscape with blurred studio edges (Undo supported)"
+                      >
+                        <RectangleHorizontal className="h-3 w-3" />
+                        → Landscape
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadForAIExpand(photo, idx)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-slate-900"
+                        title="Download photo to run external AI Generative Expand (Canva / Firefly), then click Replace"
+                      >
+                        <Download className="h-3 w-3" />
+                        AI Expand
                       </button>
 
                       <button

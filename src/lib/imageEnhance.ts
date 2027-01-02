@@ -74,3 +74,59 @@ export async function enhanceGalleryImage(sourceUrl: string): Promise<string> {
 
   return canvas.toDataURL('image/webp', 0.9);
 }
+
+/**
+ * Converts a portrait (or any) photo into a crisp 1600x1000 landscape canvas
+ * by placing the full uncropped photo sharply in the center over a softly blurred,
+ * slightly dimmed ambient copy of itself on the left & right edges.
+ * Zero cropped heads, zero distortion, instant and 100% free in-browser.
+ */
+export async function convertPortraitToLandscape(
+  sourceUrl: string,
+  targetW = 1600,
+  targetH = 1000
+): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Could not load image for landscape conversion.'));
+    el.src = sourceUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // 1. Blurred ambient cover backdrop filling the entire landscape canvas
+  const bgScale = Math.max(targetW / img.width, targetH / img.height);
+  const bgW = img.width * bgScale * 1.08;
+  const bgH = img.height * bgScale * 1.08;
+  const bgX = (targetW - bgW) / 2;
+  const bgY = (targetH - bgH) / 2;
+
+  ctx.save();
+  ctx.filter = 'blur(34px) brightness(0.84) saturate(1.12)';
+  ctx.drawImage(img, bgX, bgY, bgW, bgH);
+  ctx.restore();
+
+  // 2. Crisp uncropped foreground photo centered with subtle drop shadow
+  const fgScale = Math.min(targetW / img.width, targetH / img.height);
+  const fgW = img.width * fgScale;
+  const fgH = img.height * fgScale;
+  const fgX = (targetW - fgW) / 2;
+  const fgY = (targetH - fgH) / 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.35)';
+  ctx.shadowBlur = 32;
+  ctx.drawImage(img, fgX, fgY, fgW, fgH);
+  ctx.restore();
+
+  return canvas.toDataURL('image/webp', 0.9);
+}
