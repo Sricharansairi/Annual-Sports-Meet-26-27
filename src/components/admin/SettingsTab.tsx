@@ -14,23 +14,46 @@ interface SettingsTabProps {
   onRefresh: () => Promise<void>;
 }
 
+function normalizeDepartments(list: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
 export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
   const [site, setSite] = useState(data.settings);
   const [ai, setAi] = useState<AIConfig>(loadAIConfig());
   const [msg, setMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
   const { confirm, prompt } = useDialog();
 
   const [departments, setDepartments] = useState<string[]>(() =>
-    data.settings.custom_departments && data.settings.custom_departments.length > 0
-      ? data.settings.custom_departments
-      : DEPARTMENTS
+    normalizeDepartments(
+      Array.isArray(data.settings.custom_departments)
+        ? data.settings.custom_departments
+        : DEPARTMENTS
+    )
   );
 
-  const persistDepartments = async (next: string[], feedback: string) => {
+  const persistDepartments = async (rawNext: string[], feedback: string) => {
+    const next = normalizeDepartments(rawNext);
+    setErrMsg('');
     setDepartments(next);
-    await updateSiteSettings({ custom_departments: next });
-    await onRefresh();
-    setMsg(feedback);
+    try {
+      await updateSiteSettings({ custom_departments: next });
+      await onRefresh();
+      setMsg(feedback);
+    } catch (err: any) {
+      setErrMsg(err?.message || 'Could not save departments.');
+    }
   };
 
   const handleAddDept = async () => {
@@ -47,28 +70,39 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
     await persistDepartments([...departments, clean], `Added department "${clean}".`);
   };
 
-  const handleRenameDept = async (dept: string) => {
-    const val = await prompt('Rename department:', dept, {
+  const handleRenameDept = async (idx: number) => {
+    const current = departments[idx];
+    if (!current) return;
+    const val = await prompt('Rename department:', current, {
       title: 'Rename Department',
       confirmLabel: 'Save',
     });
-    if (!val || !val.trim() || val.trim() === dept) return;
+    if (!val || !val.trim() || val.trim() === current) return;
+    const clean = val.trim();
+    if (
+      departments.some((d, i) => i !== idx && d.toLowerCase() === clean.toLowerCase())
+    ) {
+      setErrMsg(`Department "${clean}" already exists.`);
+      return;
+    }
     await persistDepartments(
-      departments.map((d) => (d === dept ? val.trim() : d)),
-      `Renamed "${dept}" to "${val.trim()}".`
+      departments.map((d, i) => (i === idx ? clean : d)),
+      `Renamed "${current}" to "${clean}".`
     );
   };
 
-  const handleDeleteDept = async (dept: string) => {
-    const ok = await confirm(`Remove department "${dept}" from registration cards?`, {
+  const handleDeleteDept = async (idx: number) => {
+    const target = departments[idx];
+    if (!target) return;
+    const ok = await confirm(`Remove department "${target}" from registration cards?`, {
       title: 'Remove Department',
       confirmLabel: 'Remove',
       danger: true,
     });
     if (!ok) return;
     await persistDepartments(
-      departments.filter((d) => d !== dept),
-      `Removed department "${dept}".`
+      departments.filter((_, i) => i !== idx),
+      `Removed department "${target}".`
     );
   };
 
@@ -103,6 +137,11 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
 
   return (
     <div className="space-y-6">
+      {errMsg && (
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          {errMsg}
+        </p>
+      )}
       {msg && (
         <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800">
           {msg}
@@ -131,16 +170,16 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {departments.map((dept) => (
+          {departments.map((dept, idx) => (
             <div
-              key={dept}
+              key={`${dept}-${idx}`}
               className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
             >
               <span className="truncate text-sm font-semibold text-slate-900">{dept}</span>
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => handleRenameDept(dept)}
+                  onClick={() => handleRenameDept(idx)}
                   className="text-slate-500 hover:text-slate-900"
                   title="Rename department"
                 >
@@ -148,7 +187,7 @@ export default function SettingsTab({ data, onRefresh }: SettingsTabProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDeleteDept(dept)}
+                  onClick={() => handleDeleteDept(idx)}
                   className="text-slate-400 hover:text-red-600"
                   title="Remove department"
                 >

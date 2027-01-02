@@ -108,10 +108,9 @@ export async function fetchAllData(): Promise<AppDataState> {
         remoteSettings?.custom_years && remoteSettings.custom_years.length > 0
           ? remoteSettings.custom_years
           : localFallback.settings.custom_years,
-      custom_departments:
-        remoteSettings?.custom_departments && remoteSettings.custom_departments.length > 0
-          ? remoteSettings.custom_departments
-          : localFallback.settings.custom_departments,
+      custom_departments: Array.isArray(remoteSettings?.custom_departments)
+        ? remoteSettings.custom_departments
+        : localFallback.settings.custom_departments,
       custom_pools:
         remoteSettings?.custom_pools && remoteSettings.custom_pools.length > 0
           ? remoteSettings.custom_pools
@@ -236,15 +235,19 @@ export async function updateMatch(matchId: string, patch: Partial<Match>): Promi
 }
 
 export async function updateSiteSettings(patch: Partial<SiteSettings>): Promise<void> {
+  // Always mirror patch to localStorage so refresh fallbacks never resurrect deleted items
+  try {
+    const local = loadLocalState();
+    local.settings = { ...local.settings, ...patch };
+    saveLocalState(local);
+  } catch {
+    // ignore local quota errors
+  }
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('site_settings').upsert({ id: 'main', ...patch });
     if (error) throw error;
     return;
   }
-
-  const state = loadLocalState();
-  state.settings = { ...state.settings, ...patch };
-  saveLocalState(state);
 }
 
 export async function bulkImportTeamsAndPlayers(params: {
