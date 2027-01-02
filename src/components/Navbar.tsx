@@ -6,7 +6,7 @@ const NAV_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/players', label: 'Players' },
   { to: '/achievements', label: 'Achievements' },
-  { to: '/review', label: 'Sports Review' },
+  { to: '/review', label: 'Sports Review 25-26' },
   { to: '/about', label: 'About Us' },
   { to: '/contact', label: 'Contact Us' },
 ];
@@ -22,7 +22,7 @@ export default function Navbar() {
     )?.label || (isAdminRoute ? 'Admin' : 'Menu');
 
   return (
-    <header className="relative z-30 border-b border-rose-100/80 bg-white/95 shadow-sm backdrop-blur-sm md:sticky md:top-0">
+    <header className="relative z-30 border-b border-rose-100/80 bg-white shadow-sm md:sticky md:top-0">
       {/* Official College Banner — Compact on Mobile, Large Full-Width on Desktop */}
       <div className="mx-auto flex w-full max-w-[1520px] flex-col items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-8 sm:py-3.5 md:flex-row">
         <Link to="/" className="flex shrink-0 items-center" onClick={() => setMobileOpen(false)}>

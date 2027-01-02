@@ -59,11 +59,31 @@ export default function ReviewFlipbook() {
     fetch('/review-book/manifest.json')
       .then((res) => res.json())
       .then((data: BookManifest) => setManifest(data))
-      .catch((err) => console.error('Failed to load Sports Review manifest:', err));
+      .catch((err) => console.error('Failed to load Sports Review 25-26 manifest:', err));
   }, []);
 
   const spreads = manifest ? buildSpreads(manifest.pageCount) : [];
   const current = spreads[spreadIdx];
+
+  // Silently preload & decode nearby spreads so flips never hitch
+  useEffect(() => {
+    if (!manifest || spreads.length === 0) return;
+    const toPreload = new Set<number>();
+    for (let offset = -2; offset <= 3; offset++) {
+      const sp = spreads[spreadIdx + offset];
+      if (!sp) continue;
+      if (sp.left !== null) toPreload.add(sp.left);
+      if (sp.right !== null) toPreload.add(sp.right);
+    }
+    toPreload.forEach((idx) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = manifest.pages[idx];
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+    });
+  }, [manifest, spreadIdx, spreads.length]);
 
   const turnPage = (dir: 'next' | 'prev') => {
     if (!current || flipState) return;
@@ -77,8 +97,9 @@ export default function ReviewFlipbook() {
     }
 
     setFlipState({ dir, leafIdx });
-    setTimeout(() => setSpreadIdx(nextIdx), 300);
-    setTimeout(() => setFlipState(null), 650);
+    // Swap visible spread at exact 90deg edge-on midpoint (210ms of 420ms)
+    window.setTimeout(() => setSpreadIdx(nextIdx), 210);
+    window.setTimeout(() => setFlipState(null), 430);
   };
 
   useEffect(() => {
@@ -167,7 +188,8 @@ export default function ReviewFlipbook() {
       >
         <img
           src={src}
-          alt={`Sports Review Page ${pageIdx + 1}`}
+          alt={`Sports Review 25-26 Page ${pageIdx + 1}`}
+          decoding="async"
           className="h-full w-full select-none bg-white object-contain"
           draggable={false}
         />
@@ -207,7 +229,7 @@ export default function ReviewFlipbook() {
           <BookOpen className="h-5 w-5 text-slate-700" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              Sports Review
+              Sports Review 25-26
             </h1>
             <p className="text-xs text-slate-500">
               Swipe left/right or use arrow keys to turn pages. Hover any page to inspect it.
@@ -299,6 +321,7 @@ export default function ReviewFlipbook() {
                       <img
                         src={manifest.pages[flipState.leafIdx]}
                         alt=""
+                        decoding="async"
                         className="h-full w-full bg-white object-contain"
                       />
                     </div>
@@ -307,10 +330,10 @@ export default function ReviewFlipbook() {
               )}
             </div>
 
-            {/* Soft Desk Shadow */}
+            {/* Soft Desk Shadow (static, no expensive blur repaint) */}
             <div
               aria-hidden="true"
-              className="mx-auto mt-1 h-4 w-[86%] rounded-[100%] bg-slate-900/15 blur-lg"
+              className="mx-auto mt-1.5 h-3 w-[84%] rounded-[100%] bg-slate-900/10"
             />
 
             {/* Minimal Controls */}
