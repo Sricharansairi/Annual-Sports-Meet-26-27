@@ -537,6 +537,7 @@ ALTER TABLE public.news ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}
 
 -- 19. Shared Admin Configs synced across devices (Years, Matchmaking Pools, Form Presets, Showcase Players)
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS custom_years jsonb NOT NULL DEFAULT '["1st","2nd","3rd","4th"]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS custom_departments jsonb NOT NULL DEFAULT '["CSE","ECE","EEE","MECH","AIML","DS","IT","CIVIL","MBA"]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS custom_pools jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS form_presets jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS showcase_players jsonb NOT NULL DEFAULT '[]'::jsonb;

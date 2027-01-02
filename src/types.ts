@@ -160,6 +160,7 @@ export interface SiteSettings {
   registration_enabled: boolean;
   gallery_photos?: GalleryPhoto[];
   custom_years?: string[];
+  custom_departments?: string[];
   custom_pools?: CustomPool[];
   form_presets?: SavedFormPreset[];
 }

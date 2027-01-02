@@ -76,6 +76,14 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
     [data.settings.custom_years]
   );
 
+  const departments = useMemo(
+    () =>
+      data.settings.custom_departments && data.settings.custom_departments.length > 0
+        ? data.settings.custom_departments
+        : DEPARTMENTS,
+    [data.settings.custom_departments]
+  );
+
   const publishedSports = useMemo(
     () => data.sports.filter((s) => s.is_published),
     [data.sports]
@@ -309,7 +317,7 @@ export default function CaptainPortal({ data, onRefresh }: CaptainPortalProps) {
             <p className="text-xs text-slate-500">Choose your department card to view years and available sports.</p>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {DEPARTMENTS.map((dept) => (
+            {departments.map((dept) => (
               <button
                 key={dept}
                 type="button"

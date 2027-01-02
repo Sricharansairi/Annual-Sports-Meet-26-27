@@ -86,7 +86,7 @@ export async function fetchAllData(): Promise<AppDataState> {
         supabase.from('knowledge_base').select('*').order('created_at', { ascending: false }),
         supabase
           .from('site_settings')
-          .select('id,event_title,subtitle,announcement,registration_enabled,gallery_photos,custom_years,custom_pools,form_presets')
+          .select('id,event_title,subtitle,announcement,registration_enabled,gallery_photos,custom_years,custom_departments,custom_pools,form_presets')
           .eq('id', 'main')
           .maybeSingle(),
       ]);
@@ -108,6 +108,10 @@ export async function fetchAllData(): Promise<AppDataState> {
         remoteSettings?.custom_years && remoteSettings.custom_years.length > 0
           ? remoteSettings.custom_years
           : localFallback.settings.custom_years,
+      custom_departments:
+        remoteSettings?.custom_departments && remoteSettings.custom_departments.length > 0
+          ? remoteSettings.custom_departments
+          : localFallback.settings.custom_departments,
       custom_pools:
         remoteSettings?.custom_pools && remoteSettings.custom_pools.length > 0
           ? remoteSettings.custom_pools
