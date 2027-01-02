@@ -3,7 +3,7 @@ import { Sparkles, X, Send, Search, ArrowRight } from 'lucide-react';
 import { askUniversalAI, instantSearch, loadAIConfig } from '../utils/aiSearch';
 import type { AppDataState } from '../types';
 
-type AdminTab = 'sports' | 'gallery' | 'news' | 'teams' | 'fixtures' | 'scores' | 'notes' | 'roles' | 'settings';
+type AdminTab = 'sports' | 'players' | 'gallery' | 'news' | 'teams' | 'fixtures' | 'scores' | 'notes' | 'roles' | 'settings';
 
 interface FloatingAIProps {
   data: AppDataState;

@@ -535,10 +535,11 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS gallery_photos jsonb N
 ALTER TABLE public.news ADD COLUMN IF NOT EXISTS image_url text;
 ALTER TABLE public.news ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}'::jsonb;
 
--- 19. Shared Admin Configs synced across devices (Years, Matchmaking Pools, Form Presets)
+-- 19. Shared Admin Configs synced across devices (Years, Matchmaking Pools, Form Presets, Showcase Players)
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS custom_years jsonb NOT NULL DEFAULT '["1st","2nd","3rd","4th"]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS custom_pools jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS form_presets jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS showcase_players jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 -- 20. Supabase Storage bucket `media` for gallery & news images (public read, admin write)
 INSERT INTO storage.buckets (id, name, public)

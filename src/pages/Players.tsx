@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Trophy,
@@ -12,6 +12,11 @@ import {
 import { SportIconBadge } from '../components/SportIcon';
 import AthletePortraitFrame from '../components/AthletePortraitFrame';
 import { loadApplications, submitPlayerApplication } from '../lib/rolesStore';
+import {
+  loadShowcasePlayers,
+  syncShowcasePlayersFromSupabase,
+  type ShowcasePlayer,
+} from '../lib/playersStore';
 import { processAthletePortrait } from '../lib/portraitProcessor';
 import type { AppDataState } from '../types';
 
@@ -37,105 +42,19 @@ interface AthleteProfile {
   isFeatured?: boolean;
 }
 
-const FEATURED_PORTFOLIOS: AthleteProfile[] = [
-  {
-    id: 'feat-1',
-    name: 'Bharath Kumar',
-    rollNo: '25X31A0501',
-    department: 'CSE',
-    year: '1st',
-    sport: 'Cricket',
-    role: '',
-    jersey: '07',
-    bio: 'Led Department of CSE to the 1st Year Cricket (Men) championship title at Lakshya 2026, helping CSE secure the Overall Championship Trophy with 7 titles.',
-    highlights: ['Winner — 1st Year Cricket (M) 2026', 'CSE Overall Champions (7 Trophies)'],
-    trophies: 2,
-    matches: 8,
-    isFeatured: true,
-  },
-  {
-    id: 'feat-2',
-    name: 'P. Anusha',
-    rollNo: '25X31A05L4',
-    department: 'CSE',
-    year: '1st',
-    sport: 'Kho-Kho',
-    role: '',
-    jersey: '10',
-    bio: 'Anchored the CSE Women Kho-Kho squad to a commanding victory in Lakshya 2026 while also standing out in inter-department Chess competitions.',
-    highlights: ['Winner — 1st Year Kho-Kho (W) 2026', 'Standout Player — Chess (W)'],
-    trophies: 2,
-    matches: 10,
-    isFeatured: true,
-  },
-  {
-    id: 'feat-3',
-    name: 'Varsha Goud',
-    rollNo: '23X31A7201',
-    department: 'AI&DS',
-    year: '3rd',
-    sport: 'Tug of War',
-    role: '',
-    jersey: '01',
-    bio: 'Core Committee Sports Head and 3rd Year Tug of War (Women) Champion captain, inspiring participation across every department.',
-    highlights: ['Winner — 3rd Year Tug of War (W) 2026', 'Core Committee Sports Head'],
-    trophies: 3,
-    matches: 12,
-    isFeatured: true,
-  },
-  {
-    id: 'feat-4',
-    name: 'Shiva',
-    rollNo: '23X31A0415',
-    department: 'ECE',
-    year: '3rd',
-    sport: 'Volleyball',
-    role: '',
-    jersey: '09',
-    bio: 'Guided ECE to a thrilling 3rd Year Volleyball (Men) championship finish at Lakshya 2026 against CSE in a packed campus final.',
-    highlights: ['Winner — 3rd Year Volleyball (M) 2026', 'Finals Top Scorer'],
-    trophies: 1,
-    matches: 9,
-    isFeatured: true,
-  },
-  {
-    id: 'feat-5',
-    name: 'Ravi',
-    rollNo: '23X31A6692',
-    department: 'AIML',
-    year: '3rd',
-    sport: 'Cricket',
-    role: '',
-    jersey: '18',
-    bio: 'Captained AIML to the 3rd Year Cricket (Men) championship trophy at Lakshya 2026, spearheading one of the strongest senior line-ups on campus.',
-    highlights: ['Winner — 3rd Year Cricket (M) 2026', 'AIML 3-Trophy Campaign'],
-    trophies: 2,
-    matches: 11,
-    isFeatured: true,
-  },
-  {
-    id: 'feat-6',
-    name: 'Afreen',
-    rollNo: '23X31A7214',
-    department: 'AI&DS',
-    year: '3rd',
-    sport: 'Throwball',
-    role: '',
-    jersey: '05',
-    bio: 'Led the AI&DS Women Throwball squad to victory in the 3rd Year finals of Lakshya 2026 with undefeated momentum through the knockout rounds.',
-    highlights: ['Winner — 3rd Year Throwball (W) 2026', 'Undefeated Tournament Run'],
-    trophies: 1,
-    matches: 7,
-    isFeatured: true,
-  },
-];
-
 export default function Players({ data }: PlayersProps) {
   const [search, setSearch] = useState('');
   const [sportFilter, setSportFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
   const [yearFilter, setYearFilter] = useState('all');
   const [selected, setSelected] = useState<AthleteProfile | null>(null);
+  const [showcase, setShowcase] = useState<ShowcasePlayer[]>(() => loadShowcasePlayers());
+
+  useEffect(() => {
+    void syncShowcasePlayersFromSupabase()
+      .then((list) => setShowcase(list))
+      .catch(() => {});
+  }, []);
 
   // Apply as Player Modal state
   const [showApply, setShowApply] = useState(false);
@@ -175,6 +94,23 @@ export default function Players({ data }: PlayersProps) {
 
   const athletes = useMemo<AthleteProfile[]>(() => {
     const sportName = (id: string) => data.sports.find((s) => s.id === id)?.name || 'Athletics';
+    const managedProfiles: AthleteProfile[] = showcase
+      .filter((p) => p.is_published)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        rollNo: p.roll_no,
+        department: p.department,
+        year: p.year,
+        sport: p.sport,
+        role: p.role || '',
+        jersey: p.jersey || '',
+        photoUrl: p.photo_url,
+        bio: p.bio,
+        highlights: p.highlights || [],
+        trophies: p.trophies || 0,
+        matches: p.matches || 0,
+      }));
     const approvedApps: AthleteProfile[] = loadApplications()
       .filter((a) => a.status === 'approved')
       .map((a, idx) => ({
@@ -203,15 +139,14 @@ export default function Players({ data }: PlayersProps) {
       jersey: String((idx % 99) + 1).padStart(2, '0'),
       bio: `${p.name} (${p.roll_no}) competes for ${p.department} (${p.year} Year) in ${sportName(p.sport_id)} at the Sri Indu Annual Sports Meet 2026–2027.`,
       highlights: [
-        `${p.is_captain ? 'Team Captain' : 'Official Player'} — ${sportName(p.sport_id)}`,
         `${p.department} · ${p.year} Year Squad`,
       ],
-      trophies: p.is_captain ? 1 : 0,
+      trophies: 0,
       matches: 0,
     }));
 
-    return [...approvedApps, ...FEATURED_PORTFOLIOS, ...dynamic];
-  }, [data.players, data.sports, appSent]);
+    return [...approvedApps, ...managedProfiles, ...dynamic];
+  }, [data.players, data.sports, showcase, appSent]);
 
   const sports = useMemo(() => Array.from(new Set(athletes.map((a) => a.sport))).sort(), [athletes]);
   const depts = useMemo(() => Array.from(new Set(athletes.map((a) => a.department))).sort(), [athletes]);

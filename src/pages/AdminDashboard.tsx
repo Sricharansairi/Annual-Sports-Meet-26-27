@@ -7,6 +7,7 @@ import TeamsTab from '../components/admin/TeamsTab';
 import FixturesTab from '../components/admin/FixturesTab';
 import EvaluationsTab from '../components/admin/EvaluationsTab';
 import NotesTab from '../components/admin/NotesTab';
+import PlayersTab from '../components/admin/PlayersTab';
 import RolesTab from '../components/admin/RolesTab';
 import SettingsTab from '../components/admin/SettingsTab';
 import FloatingAI from '../components/FloatingAI';
@@ -14,7 +15,7 @@ import { buildWorkbookExports, exportStyledExcel } from '../utils/excel';
 import { computeStandings } from '../utils/matchmaker';
 import type { AppDataState } from '../types';
 
-type AdminTab = 'sports' | 'gallery' | 'news' | 'teams' | 'fixtures' | 'scores' | 'notes' | 'roles' | 'settings';
+type AdminTab = 'sports' | 'players' | 'gallery' | 'news' | 'teams' | 'fixtures' | 'scores' | 'notes' | 'roles' | 'settings';
 
 interface AdminDashboardProps {
   data: AppDataState;
@@ -26,6 +27,7 @@ interface AdminDashboardProps {
 
 const TABS: Array<{ id: AdminTab; label: string }> = [
   { id: 'sports', label: 'Sports' },
+  { id: 'players', label: 'Players' },
   { id: 'teams', label: 'Teams & Excel' },
   { id: 'fixtures', label: 'Matchmaking' },
   { id: 'scores', label: 'Evaluations' },
@@ -97,6 +99,7 @@ export default function AdminDashboard({
       <div className="band-slate min-h-[60vh] py-7">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           {tab === 'sports' && <SportsTab data={data} onRefresh={onRefresh} />}
+          {tab === 'players' && <PlayersTab data={data} />}
           {tab === 'gallery' && <GalleryTab data={data} onRefresh={onRefresh} />}
           {tab === 'news' && (
             <NewsTab data={data} adminName={userName} adminEmail={userEmail} onRefresh={onRefresh} />
