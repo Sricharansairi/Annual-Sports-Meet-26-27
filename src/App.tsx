@@ -74,6 +74,7 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_notes' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'news' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'knowledge_base' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, refresh)
       .subscribe();
 
     return () => {
