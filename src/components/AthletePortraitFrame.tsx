@@ -105,28 +105,33 @@ export default function AthletePortraitFrame({
 
       {/* Clipped Portrait Interior */}
       <div className="relative h-[82%] w-[82%] overflow-hidden rounded-[22px]">
+        {/* Back Layer: Giant Jersey Number (number only, sits BEHIND transparent cutout) */}
         {jersey && (
           <span
-            className={`absolute right-2 top-2 z-20 inline-flex items-center justify-center rounded-lg bg-[#1d74b8] font-bold tracking-tight text-white shadow-md ${
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-2 top-0 z-0 select-none font-black leading-none tracking-tighter text-[#1d74b8]/22 ${
               size === 'sm'
-                ? 'px-1.5 py-0.5 text-[10px]'
+                ? 'text-[3rem]'
                 : size === 'lg'
-                ? 'px-3 py-1 text-base'
-                : 'px-2.5 py-0.5 text-xs'
+                ? 'text-[9.5rem]'
+                : 'text-[6.2rem]'
             }`}
+            style={{ color: 'rgba(29, 116, 184, 0.22)' }}
           >
-            #{jersey}
+            {jersey}
           </span>
         )}
+
+        {/* Front Layer: Player Cutout (sits in front of the jersey number) */}
         {src ? (
           <img
             src={src}
             alt={alt}
-            className="h-full w-full object-cover object-top"
+            className="relative z-10 h-full w-full object-cover object-top"
             draggable={false}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center text-slate-400">
+          <div className="relative z-10 flex h-full w-full flex-col items-center justify-center text-slate-400">
             <User className={size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-24 w-24' : 'h-16 w-16'} strokeWidth={1.5} />
           </div>
         )}
