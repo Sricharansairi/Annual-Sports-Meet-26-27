@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LogIn, ShieldCheck, Menu, X } from 'lucide-react';
+import { LogIn, LogOut, ShieldCheck, Menu, X } from 'lucide-react';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -11,7 +11,12 @@ const NAV_LINKS = [
   { to: '/contact', label: 'Contact Us' },
 ];
 
-export default function Navbar() {
+interface NavbarProps {
+  isLoggedIn?: boolean;
+  onLogout?: () => void;
+}
+
+export default function Navbar({ isLoggedIn = false, onLogout }: NavbarProps) {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -86,7 +91,19 @@ export default function Navbar() {
 
           {/* Auth Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {!isAdminRoute && (
+            {isLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onLogout?.();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
+              >
+                <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Logout
+              </button>
+            ) : !isAdminRoute ? (
               <Link
                 to="/login"
                 onClick={() => setMobileOpen(false)}
@@ -95,7 +112,7 @@ export default function Navbar() {
                 <LogIn className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Login
               </Link>
-            )}
+            ) : null}
             <Link
               to="/admin"
               onClick={() => setMobileOpen(false)}

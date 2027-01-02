@@ -143,7 +143,14 @@ export async function upsertSport(sport: Omit<Sport, 'id'> & { id?: string }): P
     const { data, error } = id
       ? await supabase.from('sports').update(rest).eq('id', id).select().single()
       : await supabase.from('sports').insert(rest).select().single();
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as Sport;
   }
 
@@ -163,7 +170,14 @@ export async function upsertSport(sport: Omit<Sport, 'id'> & { id?: string }): P
 export async function deleteSport(sportId: string): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('sports').delete().eq('id', sportId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -178,7 +192,14 @@ export async function deleteSport(sportId: string): Promise<void> {
 export async function updateTeam(teamId: string, patch: Partial<Team>): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('teams').update(patch).eq('id', teamId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -190,7 +211,14 @@ export async function updateTeam(teamId: string, patch: Partial<Team>): Promise<
 export async function deleteTeam(teamId: string): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('teams').delete().eq('id', teamId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -225,7 +253,14 @@ export async function replaceMatchesForSport(sportId: string, newMatches: Match[
 export async function updateMatch(matchId: string, patch: Partial<Match>): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('matches').update(patch).eq('id', matchId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -245,7 +280,14 @@ export async function updateSiteSettings(patch: Partial<SiteSettings>): Promise<
   }
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('site_settings').upsert({ id: 'main', ...patch });
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 }
@@ -384,7 +426,14 @@ export async function addAdminNote(params: {
       })
       .select()
       .single();
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as AdminNote;
   }
 
@@ -408,7 +457,14 @@ export async function togglePinAdminNote(noteId: string, isPinned: boolean): Pro
       .from('admin_notes')
       .update({ is_pinned: !isPinned })
       .eq('id', noteId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -422,7 +478,14 @@ export async function togglePinAdminNote(noteId: string, isPinned: boolean): Pro
 export async function deleteAdminNote(noteId: string): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('admin_notes').delete().eq('id', noteId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -437,7 +500,14 @@ export async function claimAdminAccess(code: string, displayName: string): Promi
       p_code: code.trim(),
       p_name: displayName.trim(),
     });
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return Boolean(data);
   }
   return true;
@@ -468,7 +538,14 @@ export async function addNewsItem(params: {
       })
       .select()
       .single();
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as NewsItem;
   }
 
@@ -493,7 +570,14 @@ export async function addNewsItem(params: {
 export async function updateNewsItem(newsId: string, patch: Partial<NewsItem>): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('news').update(patch).eq('id', newsId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -505,7 +589,14 @@ export async function updateNewsItem(newsId: string, patch: Partial<NewsItem>): 
 export async function deleteNewsItem(newsId: string): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('news').delete().eq('id', newsId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -525,13 +616,27 @@ export async function saveSportFormSchema(
         .from('sports')
         .update({ form_schema: formSchema })
         .neq('id', '00000000-0000-0000-0000-000000000000');
-      if (error) throw error;
+      if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     } else {
       const { error } = await supabase
         .from('sports')
         .update({ form_schema: formSchema })
         .eq('id', sportId);
-      if (error) throw error;
+      if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     }
     return;
   }
@@ -574,7 +679,14 @@ export async function submitCaptainTeamFinal(params: {
       p_players: params.players,
       p_form_responses: params.form_responses,
     });
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -629,7 +741,14 @@ export async function addKnowledgeItem(params: {
       })
       .select()
       .single();
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as KnowledgeItem;
   }
 
@@ -655,7 +774,14 @@ export async function togglePublishKnowledgeItem(id: string, isPublished: boolea
       .from('knowledge_base')
       .update({ is_published: !isPublished })
       .eq('id', id);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
   const state = loadLocalState();
@@ -668,7 +794,14 @@ export async function togglePublishKnowledgeItem(id: string, isPublished: boolea
 export async function deleteKnowledgeItem(id: string): Promise<void> {
   if (useRemoteSupabase() && supabase) {
     const { error } = await supabase.from('knowledge_base').delete().eq('id', id);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
   const state = loadLocalState();
@@ -706,7 +839,14 @@ export async function registerTeam(params: {
       p_captain_phone: params.captain_phone,
       p_players: params.players,
     });
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as string;
   }
 
@@ -755,7 +895,14 @@ export async function clearTeamSubmission(teamId: string): Promise<void> {
         form_responses: {},
       })
       .eq('id', teamId);
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return;
   }
 
@@ -853,7 +1000,14 @@ export async function submitDeptSportRegistration(params: {
       p_players: params.players,
       p_form_responses: params.form_responses,
     });
-    if (error) throw error;
+    if (error) {
+      if (/schema cache|Could not find the function/i.test(error.message || '')) {
+        throw new Error(
+          'Database setup is incomplete: run the latest SQL migration (submit_dept_sport_registration) in Supabase SQL Editor and reload the page.'
+        );
+      }
+      throw error;
+    }
     return data as string;
   }
 

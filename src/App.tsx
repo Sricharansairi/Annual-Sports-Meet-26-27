@@ -107,6 +107,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     sessionStorage.removeItem('asm_preview_admin');
+    sessionStorage.removeItem('asm_captain_session_team_id');
     if (isSupabaseConfigured && supabase && session) {
       await supabase.auth.signOut();
       setSession(null);
@@ -122,7 +123,7 @@ export default function App() {
         <StatusBanner />
         <Router>
       <div className="min-h-screen bg-[#f6f4f5] text-slate-900">
-        <Navbar />
+        <Navbar isLoggedIn={Boolean(session)} onLogout={handleSignOut} />
         <Routes>
           <Route
             path="/"
