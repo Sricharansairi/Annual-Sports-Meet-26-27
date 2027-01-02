@@ -177,18 +177,54 @@ export async function syncRolesFromSupabase(): Promise<{
       applications: loadApplications(),
     };
   }
-  const [rolesRes, usersRes, appsRes] = await Promise.all([
+  const [rolesRes, usersRes, appsRes, adminsRes] = await Promise.all([
     supabase.from('roles').select('*').order('created_at'),
     supabase.from('tracked_users').select('*').order('last_seen', { ascending: false }),
     supabase.from('player_applications').select('*').order('created_at', { ascending: false }),
+    supabase.from('admins').select('email, name, role, created_at'),
   ]);
 
   const roles = !rolesRes.error && rolesRes.data && rolesRes.data.length > 0
     ? (rolesRes.data as RoleDefinition[])
     : loadRoles();
-  const users = !usersRes.error && usersRes.data && usersRes.data.length > 0
-    ? (usersRes.data as TrackedUser[])
-    : loadTrackedUsers();
+  const baseUsers: TrackedUser[] =
+    !usersRes.error && Array.isArray(usersRes.data)
+      ? (usersRes.data as TrackedUser[])
+      : loadTrackedUsers();
+
+  // Merge every real verified admin from public.admins so newly authorized admins always appear!
+  const userByEmail = new Map<string, TrackedUser>();
+  for (const u of baseUsers) {
+    userByEmail.set(u.email.toLowerCase(), { ...u });
+  }
+  if (!adminsRes.error && Array.isArray(adminsRes.data)) {
+    for (const a of adminsRes.data as Array<{ email: string; name?: string; role?: string; created_at?: string }>) {
+      const em = (a.email || '').trim().toLowerCase();
+      if (!em) continue;
+      const existing = userByEmail.get(em);
+      if (existing) {
+        if ((!existing.name || existing.name === em.split('@')[0]) && a.name) {
+          existing.name = a.name;
+        }
+        if (existing.roles.length === 0) {
+          existing.roles = a.role === 'super_admin' ? ['role-super-admin'] : ['role-coordinator'];
+        }
+      } else {
+        userByEmail.set(em, {
+          email: em,
+          name: a.name || em.split('@')[0],
+          roles: a.role === 'super_admin' ? ['role-super-admin'] : ['role-coordinator'],
+          visit_count: 1,
+          first_seen: a.created_at || new Date().toISOString(),
+          last_seen: a.created_at || new Date().toISOString(),
+        });
+      }
+    }
+  }
+
+  const users = Array.from(userByEmail.values()).sort(
+    (a, b) => new Date(b.last_seen).getTime() - new Date(a.last_seen).getTime()
+  );
   const applications = !appsRes.error && appsRes.data
     ? (appsRes.data as PlayerApplication[])
     : loadApplications();
@@ -214,21 +250,27 @@ export function recordLoggedInUser(email: string, name?: string): TrackedUser[] 
   const list = loadTrackedUsers();
   const existing = list.find((u) => u.email.toLowerCase() === clean);
   const now = new Date().toISOString();
+  let record: TrackedUser;
   if (existing) {
     existing.visit_count += 1;
     existing.last_seen = now;
     if (name?.trim()) existing.name = name.trim();
+    record = existing;
   } else {
-    list.unshift({
+    record = {
       email: clean,
       name: name?.trim() || clean.split('@')[0],
       roles: [],
       visit_count: 1,
       first_seen: now,
       last_seen: now,
-    });
+    };
+    list.unshift(record);
   }
   safeWrite(USERS_KEY, list);
+  if (isSupabaseConfigured && supabase) {
+    void Promise.resolve(supabase.from('tracked_users').upsert(record)).catch(() => {});
+  }
   return list;
 }
 
