@@ -10,6 +10,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { DEFAULT_GALLERY_PHOTOS } from '../components/admin/GalleryTab';
+import { getNewsBodyClass, renderFormattedNewsText } from '../utils/newsStyle';
 import type { GalleryPhoto, NewsCategory, NewsItem } from '../types';
 
 interface HomeProps {
@@ -217,32 +218,16 @@ export default function Home({ photos, news = [] }: HomeProps) {
                 className="group relative flex h-72 w-[82vw] shrink-0 flex-col justify-end overflow-hidden rounded-2xl border border-white/90 bg-white shadow-lg transition-shadow hover:shadow-2xl sm:h-80 sm:w-[32rem] md:h-[26rem] md:w-[40rem]"
               >
                 {slide.url ? (
-                  <>
-                    {slide.fit === 'contain' && (
-                      <img
-                        src={slide.url}
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl opacity-55"
-                      />
-                    )}
-                    <img
-                      src={slide.url}
-                      alt={slide.caption || `Sports Meet Photo ${idx + 1}`}
-                      draggable={false}
-                      style={slide.rotate ? { transform: `rotate(${slide.rotate}deg)` } : undefined}
-                      className={`absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-[1.03] ${
-                        slide.fit === 'contain' ? 'object-contain' : 'object-cover'
-                      } ${
-                        slide.pos === 'bottom'
-                          ? 'object-bottom'
-                          : slide.pos === 'center'
-                          ? 'object-center'
-                          : 'object-top'
-                      }`}
-                    />
-                  </>
+                  <img
+                    src={slide.url}
+                    alt={slide.caption || `Sports Meet Photo ${idx + 1}`}
+                    draggable={false}
+                    style={{
+                      objectPosition: `${slide.panX ?? 50}% ${slide.panY ?? 20}%`,
+                      transform: `${slide.rotate ? `rotate(${slide.rotate}deg) ` : ''}scale(${slide.zoom ?? 1})`,
+                    }}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-50 text-slate-400">
                     <Trophy className="h-10 w-10 text-slate-300" />
@@ -425,13 +410,13 @@ export default function Home({ photos, news = [] }: HomeProps) {
                         </div>
                       )}
 
-                      <p
-                        className={`mt-3 text-sm leading-relaxed text-slate-600 ${
+                      <div
+                        className={`mt-3 ${getNewsBodyClass(item.meta?.style, 'card')} ${
                           isFeatured ? 'line-clamp-4' : 'line-clamp-3'
                         }`}
                       >
-                        {item.body}
-                      </p>
+                        {renderFormattedNewsText(item.body)}
+                      </div>
                     </div>
 
                     <p className="mt-4 pt-2 text-xs font-medium text-slate-500 group-hover:text-slate-900">
@@ -512,9 +497,9 @@ export default function Home({ photos, news = [] }: HomeProps) {
                   )}
                 </div>
               )}
-              <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                {selectedNews.body}
-              </p>
+              <div className={getNewsBodyClass(selectedNews.meta?.style, 'modal')}>
+                {renderFormattedNewsText(selectedNews.body)}
+              </div>
               <p className="border-t border-slate-100 pt-3 text-xs text-slate-400">
                 Published {new Date(selectedNews.created_at).toLocaleString()}
               </p>

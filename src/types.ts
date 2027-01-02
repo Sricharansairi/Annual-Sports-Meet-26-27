@@ -141,6 +141,9 @@ export interface GalleryPhoto {
   pos?: 'top' | 'center' | 'bottom';
   rotate?: 0 | 90 | 180 | 270;
   enhanced?: boolean;
+  zoom?: number; // 1 to 2.5
+  panX?: number; // 0 to 100 (%)
+  panY?: number; // 0 to 100 (%)
 }
 
 export interface CustomPool {
@@ -181,6 +184,15 @@ export interface AdminNote {
 
 export type NewsCategory = 'announcement' | 'schedule' | 'result' | 'general';
 
+export interface NewsTextStyle {
+  fontSize?: 'sm' | 'base' | 'lg' | 'xl';
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: 'left' | 'center';
+  color?: 'default' | 'navy' | 'emerald' | 'red';
+}
+
 export interface NewsItem {
   id: string;
   title: string;
@@ -192,6 +204,7 @@ export interface NewsItem {
     venue?: string;
     sport?: string;
     winner?: string;
+    style?: NewsTextStyle;
   };
   is_published: boolean;
   author_name: string;

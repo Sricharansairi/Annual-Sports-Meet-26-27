@@ -8,11 +8,18 @@ import {
   Info,
   ImagePlus,
   X,
+  Bold,
+  Italic,
+  Underline,
+  AlignLeft,
+  AlignCenter,
+  List,
 } from 'lucide-react';
 import { addNewsItem, deleteNewsItem, updateNewsItem } from '../../lib/store';
 import { uploadMediaImage } from '../../lib/storage';
 import { useDialog } from '../AppDialog';
-import type { AppDataState, NewsCategory, NewsItem } from '../../types';
+import { getNewsBodyClass, renderFormattedNewsText } from '../../utils/newsStyle';
+import type { AppDataState, NewsCategory, NewsItem, NewsTextStyle } from '../../types';
 
 interface NewsTabProps {
   data: AppDataState;
@@ -61,12 +68,50 @@ export default function NewsTab({
   const [metaVenue, setMetaVenue] = useState('');
   const [metaSport, setMetaSport] = useState('');
   const [metaWinner, setMetaWinner] = useState('');
+  const [textStyle, setTextStyle] = useState<NewsTextStyle>({
+    fontSize: 'base',
+    bold: false,
+    italic: false,
+    underline: false,
+    align: 'left',
+    color: 'default',
+  });
   const [isPublished, setIsPublished] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const { confirm } = useDialog();
+
+  const applySelectionWrap = (marker: string) => {
+    const el = bodyRef.current;
+    if (!el) return false;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    if (start === end) return false;
+    const selected = body.slice(start, end);
+    const next = body.slice(0, start) + marker + selected + marker + body.slice(end);
+    setBody(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start, end + marker.length * 2);
+    });
+    return true;
+  };
+
+  const insertBullet = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const start = el.selectionStart;
+    const prefix = start === 0 || body[start - 1] === '\n' ? '- ' : '\n- ';
+    const next = body.slice(0, start) + prefix + body.slice(start);
+    setBody(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + prefix.length, start + prefix.length);
+    });
+  };
 
   const items = [...(data.news || [])].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -96,7 +141,7 @@ export default function NewsTab({
       return;
     }
 
-    const meta: NewsItem['meta'] = {};
+    const meta: NewsItem['meta'] = { style: textStyle };
     if (category === 'schedule') {
       if (metaDate.trim()) meta.date = metaDate.trim();
       if (metaVenue.trim()) meta.venue = metaVenue.trim();
@@ -124,6 +169,14 @@ export default function NewsTab({
       setMetaVenue('');
       setMetaSport('');
       setMetaWinner('');
+      setTextStyle({
+        fontSize: 'base',
+        bold: false,
+        italic: false,
+        underline: false,
+        align: 'left',
+        color: 'default',
+      });
       setIsPublished(true);
       await onRefresh();
       setSuccess(
@@ -224,15 +277,158 @@ export default function NewsTab({
         )}
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Details *</label>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-xs font-medium text-slate-700">Details *</label>
+            {/* Minimal Formatting Toolbar */}
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+              {/* Font size */}
+              {(['sm', 'base', 'lg', 'xl'] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  title={`Font size: ${sz.toUpperCase()}`}
+                  onClick={() => setTextStyle((s) => ({ ...s, fontSize: sz }))}
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    (textStyle.fontSize || 'base') === sz
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  {sz === 'sm' ? 'S' : sz === 'base' ? 'M' : sz === 'lg' ? 'L' : 'XL'}
+                </button>
+              ))}
+
+              <span className="mx-0.5 h-4 w-px bg-slate-200" />
+
+              {/* Bold / Italic / Underline (wraps selection or toggles whole block) */}
+              <button
+                type="button"
+                title="Bold (select text or toggle all)"
+                onClick={() => {
+                  if (!applySelectionWrap('**')) {
+                    setTextStyle((s) => ({ ...s, bold: !s.bold }));
+                  }
+                }}
+                className={`rounded p-1 transition-colors ${
+                  textStyle.bold ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Bold className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Italic (select text or toggle all)"
+                onClick={() => {
+                  if (!applySelectionWrap('*')) {
+                    setTextStyle((s) => ({ ...s, italic: !s.italic }));
+                  }
+                }}
+                className={`rounded p-1 transition-colors ${
+                  textStyle.italic ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Italic className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Underline (select text or toggle all)"
+                onClick={() => {
+                  if (!applySelectionWrap('__')) {
+                    setTextStyle((s) => ({ ...s, underline: !s.underline }));
+                  }
+                }}
+                className={`rounded p-1 transition-colors ${
+                  textStyle.underline ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Underline className="h-3.5 w-3.5" />
+              </button>
+
+              <span className="mx-0.5 h-4 w-px bg-slate-200" />
+
+              {/* Alignment */}
+              <button
+                type="button"
+                title="Align left"
+                onClick={() => setTextStyle((s) => ({ ...s, align: 'left' }))}
+                className={`rounded p-1 ${
+                  (textStyle.align || 'left') === 'left'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <AlignLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Align center"
+                onClick={() => setTextStyle((s) => ({ ...s, align: 'center' }))}
+                className={`rounded p-1 ${
+                  textStyle.align === 'center'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <AlignCenter className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                title="Insert bullet point"
+                onClick={insertBullet}
+                className="rounded p-1 text-slate-600 hover:bg-white"
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+
+              <span className="mx-0.5 h-4 w-px bg-slate-200" />
+
+              {/* Subtle Text Color Accents */}
+              {(
+                [
+                  { id: 'default', swatch: 'bg-slate-500', label: 'Default' },
+                  { id: 'navy', swatch: 'bg-slate-900', label: 'Dark' },
+                  { id: 'emerald', swatch: 'bg-emerald-700', label: 'Green' },
+                  { id: 'red', swatch: 'bg-red-600', label: 'Red' },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={`Text color: ${c.label}`}
+                  onClick={() => setTextStyle((s) => ({ ...s, color: c.id }))}
+                  className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+                    (textStyle.color || 'default') === c.id
+                      ? 'border-slate-900 ring-1 ring-slate-900'
+                      : 'border-transparent hover:border-slate-300'
+                  }`}
+                >
+                  <span className={`h-3 w-3 rounded-full ${c.swatch}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+
           <textarea
+            ref={bodyRef}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            rows={3}
-            className="input-field resize-none"
-            placeholder="Write the full update..."
+            rows={4}
+            className="input-field resize-y"
+            placeholder="Write the full update... (Select words and click B/I/U to highlight, or toggle without selection to style all text.)"
             required
           />
+
+          {body.trim() && (
+            <div className="mt-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3.5 py-2.5">
+              <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                Live Preview
+              </p>
+              <div className={getNewsBodyClass(textStyle, 'modal')}>
+                {renderFormattedNewsText(body)}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Optional Picture Upload */}
@@ -380,9 +576,9 @@ export default function NewsTab({
                       )}
                     </div>
                   )}
-                  <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-600">
-                    {item.body}
-                  </p>
+                  <div className={`mt-2 ${getNewsBodyClass(item.meta?.style, 'card')}`}>
+                    {renderFormattedNewsText(item.body)}
+                  </div>
                 </div>
                 <p className="mt-3 border-t border-slate-100 pt-2 text-[10px] text-slate-400">
                   By {item.author_name} · {new Date(item.created_at).toLocaleString()}
